@@ -195,6 +195,37 @@ if 'name="drive_oauth_setup_required"' not in data:
     strings.write_text(data, encoding="utf-8")
 ET.parse(strings)
 
+# Rebrand the add-on verification UI and diagnostics, while preserving its
+# existing HTTP headers, proof context and preference aliases as wire/storage IDs.
+addon = project / "app/src/main/java/com/music/bitchord/data/sources/addon/AddonAuth.kt"
+addon_data = addon.read_text(encoding="utf-8")
+for stable in ("X-BitChord-Token", "X-BitChord-Proof", "WWW-Authenticate: BitChord"):
+    addon_data = addon_data.replace(stable, stable.replace("BitChord", "__PODIUM_PROTOCOL_BRAND__"))
+addon_data = addon_data.replace("BitChord", "Podium Air")
+addon_data = addon_data.replace("__PODIUM_PROTOCOL_BRAND__", "BitChord")
+addon.write_text(addon_data, encoding="utf-8")
+
+# Align the app's own theme identifiers and the instrumented package assertion.
+for path in project.rglob("*.kt"):
+    if path == addon:
+        continue
+    data = path.read_text(encoding="utf-8")
+    changed = data.replace("BitChordTheme", "PodiumAirTheme").replace(
+        "BitChordTypography", "PodiumAirTypography"
+    )
+    if changed != data:
+        path.write_text(changed, encoding="utf-8")
+for path in (project / "app/src/main").rglob("*.xml"):
+    data = path.read_text(encoding="utf-8")
+    changed = data.replace("Theme.BitChord", "Theme.PodiumAir")
+    if changed != data:
+        path.write_text(changed, encoding="utf-8")
+replace_exact(
+    "app/src/androidTest/java/com/music/bitchord/ExampleInstrumentedTest.kt",
+    'assertEquals("com.music.bitchord", appContext.packageName)',
+    'assertEquals("com.podium.air", appContext.packageName)',
+)
+
 # Assertions make the overlay fail closed if upstream moves these features.
 replay_year = (project / "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt").read_text(encoding="utf-8")
 backup_text = (project / backup).read_text(encoding="utf-8")
