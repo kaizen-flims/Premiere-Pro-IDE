@@ -172,8 +172,8 @@ replace_exact(
 screen = "app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt"
 replace_exact(
     screen,
-    '    val context = LocalContext.current\n',
-    '    val context = LocalContext.current\n'
+    '    val available = remember { DriveAuth.available(context) }\n',
+    '    val available = remember { DriveAuth.available(context) }\n'
     '    fun driveErrorMessage(error: Exception): String =\n'
     '        if (error is ApiException && error.statusCode == CommonStatusCodes.DEVELOPER_ERROR) {\n'
     '            context.getString(R.string.drive_oauth_setup_required)\n'
@@ -181,6 +181,7 @@ replace_exact(
     '            error.message ?: context.getString(R.string.unknown_error)\n'
     '        }\n',
 )
+
 replace_exact(
     screen,
     'connectError = e.message ?: context.getString(R.string.unknown_error)',
