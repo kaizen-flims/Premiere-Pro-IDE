@@ -31,8 +31,8 @@ include(":shared", ":sharedUi", ":app")
 root_gradle = project / "build.gradle.kts"
 data = root_gradle.read_text(encoding="utf-8")
 for old, new in [
-    ('extra["bitchordVersionCode"] = 39', 'extra["podiumVersionCode"] = 4'),
-    ('extra["bitchordVersionName"] = "1.9.1"', 'extra["podiumVersionName"] = "2.0.0"'),
+    ('extra["bitchordVersionCode"] = 43', 'extra["podiumVersionCode"] = 5'),
+    ('extra["bitchordVersionName"] = "1.10.1"', 'extra["podiumVersionName"] = "2.1.0"'),
     ('extra["bitchordBetaSuffix"] = ""', 'extra["podiumBetaSuffix"] = ""'),
 ]:
     if old not in data:
@@ -369,8 +369,8 @@ notification.write_text(f'''<!-- Podium Air notification mark. Android renders t
 ''', encoding="utf-8")
 
 assert 'applicationId = "com.podium.air"' in app_gradle.read_text(encoding="utf-8")
-assert 'extra["podiumVersionCode"] = 4' in root_gradle.read_text(encoding="utf-8")
-assert 'extra["podiumVersionName"] = "2.0.0"' in root_gradle.read_text(encoding="utf-8")
+assert 'extra["podiumVersionCode"] = 5' in root_gradle.read_text(encoding="utf-8")
+assert 'extra["podiumVersionName"] = "2.1.0"' in root_gradle.read_text(encoding="utf-8")
 assert (icon_dir / "legacy_icon.png").is_file()
 assert (shared_drawables / "ic_logo.xml").is_file()
 assert "Podium Air $version" in (project / "app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt").read_text(encoding="utf-8")
@@ -378,6 +378,15 @@ lyrics_card_result = (project / "app/src/main/java/com/music/bitchord/ui/player/
 assert 'private const val BRAND = "Podium Air"' in lyrics_card_result
 assert 'private const val BRAND = "BitChord"' not in lyrics_card_result
 assert "Made with ❤️ by Prem" in (project / "app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt").read_text(encoding="utf-8")
+replay_host = project / "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearHost.kt"
+replay_model = project / "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearModel.kt"
+replay_home = (project / "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt").read_text(encoding="utf-8")
+replay_main = (project / "app/src/main/java/com/music/bitchord/MainActivity.kt").read_text(encoding="utf-8")
+assert replay_host.is_file() and replay_model.is_file()
+assert "ReplayYearButton" in replay_home
+assert "ReplayYearHost" in replay_main
+assert "replay_year_open" in (project / "app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
+
 settings_result = (project / "app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt").read_text(encoding="utf-8")
 assert "appIconTitle" not in settings_result
 assert "com.music.bitchord.AppIcon" not in settings_result

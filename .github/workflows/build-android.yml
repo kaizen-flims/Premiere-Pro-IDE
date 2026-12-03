@@ -31,8 +31,27 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: kushagrasinghx/BitChord
-          ref: v1.9.1
+          ref: v1.10.1
           path: upstream
+
+      - name: Verify upstream Replay Year implementation
+        run: |
+          for file in \
+            app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearAudio.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearHost.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearModel.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearMotion.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearShareSheet.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt \
+            sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ReplayYearButton.kt; do
+            test -s "upstream/$file" || { echo "::error::Replay Year source missing: $file"; exit 1; }
+          done
+          grep -q "replay_year_open" upstream/app/src/main/res/values/strings.xml
+          grep -q "ReplayYearHost" upstream/app/src/main/java/com/music/bitchord/MainActivity.kt
+          grep -q "ReplayYearButton" upstream/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
+          echo "Complete upstream Replay Year implementation verified."
 
       - name: Verify Legacy icon and signing credentials
         env:
@@ -132,7 +151,7 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
 
-      - name: Build Podium Air 2.0.0
+      - name: Build Podium Air 2.1.0 with Replay Year
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -147,17 +166,17 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='4' versionName='2.0.0'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='5' versionName='2.1.0'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.0.0.apk
-          ls -lh Podium-Air-v2.0.0.apk
+          cp "$APK" Podium-Air-v2.1.0.apk
+          ls -lh Podium-Air-v2.1.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.0.0
-          path: Podium-Air-v2.0.0.apk
+          name: Podium-Air-v2.1.0
+          path: Podium-Air-v2.1.0.apk
           if-no-files-found: error
           retention-days: 14
