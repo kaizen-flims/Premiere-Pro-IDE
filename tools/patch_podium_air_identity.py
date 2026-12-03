@@ -87,7 +87,7 @@ replace_exact(
     '                            is Int -> putInt(key, value)\n'
     '                            is Long -> putLong(key, value)\n'
     '                            is Float -> putFloat(key, value)\n'
-    '                            is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())\n'
+    '                            is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toMutableSet())\n'
     '                        }\n'
     '                    }\n'
     '                }\n'
