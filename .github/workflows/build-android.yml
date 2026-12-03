@@ -38,6 +38,11 @@ jobs:
         run: |
           for file in \
             app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveApi.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveAuth.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveBackup.kt \
+            app/src/main/java/com/music/bitchord/data/backup/ReplaySync.kt \
+            app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt \
             app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearAudio.kt \
             app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearHost.kt \
             app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearModel.kt \
@@ -124,6 +129,9 @@ jobs:
       - name: Apply Podium Air identity
         run: python3 tools/rebrand_android.py android branding
 
+      - name: Apply deep branding and Drive compatibility fixes
+        run: python3 tools/patch_podium_air_identity.py android
+
       - name: Verify Podium Air SVG branding assets
         run: |
           test -s "branding/PodiumAir white.svg"
@@ -142,6 +150,9 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > podium-release.jks
           test -s podium-release.jks || { echo "::error::Decoded signing keystore is empty."; exit 1; }
           keytool -list -keystore podium-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          SHA1="$(keytool -list -v -keystore podium-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | grep -m 1 'SHA1:' | sed 's/.*SHA1: //')"
+          test -n "$SHA1" || { echo "::error::Could not derive release signing SHA-1."; exit 1; }
+          echo "Podium Air Google Drive OAuth Android client: package=com.podium.air SHA-1=$SHA1"
           keytool -certreq -alias "$KEY_ALIAS" -keystore podium-release.jks -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -file "$RUNNER_TEMP/podium-signing-check.csr" >/dev/null
           rm -f "$RUNNER_TEMP/podium-signing-check.csr"
           {
@@ -151,7 +162,7 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
 
-      - name: Build Podium Air 2.1.0 with Replay Year
+      - name: Build Podium Air 2.1.1 with Replay Year and Drive fixes
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -166,12 +177,12 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='5' versionName='2.1.0'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='6' versionName='2.1.1'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.0.apk
-          ls -lh Podium-Air-v2.1.0.apk
+          cp "$APK" Podium-Air-v2.1.1.apk
+          ls -lh Podium-Air-v2.1.1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
