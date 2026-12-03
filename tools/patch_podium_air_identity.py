@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Apply Podium Air-only identity and compatibility fixes after the branding overlay."""
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+project = Path(sys.argv[1]).resolve()
+
+
+def replace_exact(relative, old, new, expected=1):
+    path = project / relative
+    data = path.read_text(encoding="utf-8")
+    count = data.count(old)
+    if count == 0 and data.count(new) == expected:
+        return
+    if count != expected:
+        raise SystemExit(
+            f"{relative}: expected {expected} occurrence(s) of {old!r}, found {count}"
+        )
+    path.write_text(data.replace(old, new), encoding="utf-8")
+
+
+# Replay Year's story chrome was added after the first branding overlay.
+replace_exact(
+    "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt",
+    'text = "BitChord"',
+    'text = "Podium Air"',
+)
+replace_exact(
+    "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt",
+    "Modifier.size(width = 26.dp, height = 17.dp)",
+    "Modifier.size(19.dp)",
+)
+
+# New user-owned exports use Podium Air. Old BitChord backups remain importable.
+backup = "app/src/main/java/com/music/bitchord/data/stats/Backup.kt"
+replace_exact(
+    backup,
+    '"bitchord-backup-${DateTimeFormatter.ofPattern("yyyy-MM-dd").format(',
+    '"podium-air-backup-${DateTimeFormatter.ofPattern("yyyy-MM-dd").format(',
+)
+replace_exact(
+    backup,
+    """error("That doesn't look like a BitChord backup")""",
+    """error("That doesn't look like a Podium Air backup")""",
+)
+replace_exact(
+    backup,
+    '"That backup was written by a newer version of BitChord"',
+    '"That backup was written by a newer version of Podium Air"',
+)
+replace_exact(
+    backup,
+    'require(file.app == APP_TAG) { "That backup is from another app" }',
+    'require(file.app == APP_TAG || file.app == LEGACY_APP_TAG) { "That backup is from another app" }',
+)
+replace_exact(
+    backup,
+    'private const val APP_TAG = "bitchord"',
+    'private const val APP_TAG = "podium-air"\n    private const val LEGACY_APP_TAG = "bitchord"',
+)
+
+# Rebrand Drive's private preference file but migrate existing account/device
+# settings, including the active device ID and sync schedule, on first launch.
+drive_backup = "app/src/main/java/com/music/bitchord/data/backup/DriveBackup.kt"
+replace_exact(
+    drive_backup,
+    '    private const val PREFS = "bitchord_drive_backup"\n',
+    '    private const val PREFS = "podium_air_drive_backup"\n'
+    '    private const val LEGACY_PREFS = "bitchord_drive_backup"\n'
+    '    private const val PREFS_MIGRATION_DONE = "legacy_prefs_migrated"\n',
+)
+replace_exact(
+    drive_backup,
+    '        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)\n'
+    '        _settings.value = read()',
+    '        val currentPrefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)\n'
+    '        if (!currentPrefs.getBoolean(PREFS_MIGRATION_DONE, false)) {\n'
+    '            val legacyPrefs = app.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)\n'
+    '            val currentKeys = currentPrefs.all.keys\n'
+    '            currentPrefs.edit(commit = true) {\n'
+    '                legacyPrefs.all.forEach { (key, value) ->\n'
+    '                    if (key !in currentKeys) {\n'
+    '                        when (value) {\n'
+    '                            is String -> putString(key, value)\n'
+    '                            is Boolean -> putBoolean(key, value)\n'
+    '                            is Int -> putInt(key, value)\n'
+    '                            is Long -> putLong(key, value)\n'
+    '                            is Float -> putFloat(key, value)\n'
+    '                            is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())\n'
+    '                        }\n'
+    '                    }\n'
+    '                }\n'
+    '                putBoolean(PREFS_MIGRATION_DONE, true)\n'
+    '            }\n'
+    '        }\n'
+    '        prefs = currentPrefs\n'
+    '        _settings.value = read()',
+)
+
+# Keep both old and new Drive preference files excluded from Android Auto
+# Backup/device transfer. Drive grants and device identity remain local.
+for relative, expected in [
+    ("app/src/main/res/xml/backup_rules.xml", 1),
+    ("app/src/main/res/xml/data_extraction_rules.xml", 2),
+]:
+    replace_exact(
+        relative,
+        'path="bitchord_drive_backup.xml" />',
+        'path="bitchord_drive_backup.xml" />\n'
+        '        <exclude domain="sharedpref" path="podium_air_drive_backup.xml" />',
+        expected=expected,
+    )
+    ET.parse(project / relative)
+
+# The old Drive filename is a read-only compatibility identifier.
+replace_exact(
+    "app/src/main/java/com/music/bitchord/data/backup/DriveApi.kt",
+    "What BitChord asks of Google Drive",
+    "What Podium Air asks of Google Drive",
+)
+
+# Rebrand app-owned diagnostics and exported Replay file names/locations.
+replace_exact(
+    "app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt",
+    'private const val TAG = "BitChordListening"',
+    'private const val TAG = "PodiumAirListening"',
+)
+replace_exact(
+    "app/src/main/java/com/music/bitchord/ui/replay/ReplayShareSheet.kt",
+    'prefix: String = "bitchord-replay"',
+    'prefix: String = "podium-air-replay"',
+)
+replace_exact(
+    "app/src/main/java/com/music/bitchord/ui/replay/ReplayShareSheet.kt",
+    'Environment.DIRECTORY_PICTURES}/BitChord',
+    'Environment.DIRECTORY_PICTURES}/Podium Air',
+)
+replace_exact(
+    "shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/TrackLog.kt",
+    'appendLine("BitChord log — ${song.title} — ${song.artist}")',
+    'appendLine("Podium Air log — ${song.title} — ${song.artist}")',
+)
+replace_exact(
+    "app/src/main/java/com/music/bitchord/download/MediaTagger.kt",
+    'private const val TAG = "BitChord"',
+    'private const val TAG = "PodiumAir"',
+)
+replace_exact(
+    "app/src/main/java/com/music/bitchord/data/OfflinePlaylists.kt",
+    'DebugLog.w("BitChord",',
+    'DebugLog.w("Podium Air",',
+    expected=2,
+)
+
+# Rename the application class but retain the historical Kotlin namespace.
+source_root = project / "app/src/main/java"
+for path in source_root.rglob("*.kt"):
+    data = path.read_text(encoding="utf-8")
+    if "BitChordApplication" in data:
+        path.write_text(data.replace("BitChordApplication", "PodiumAirApplication"), encoding="utf-8")
+application_file = source_root / "com/music/bitchord/BitChordApplication.kt"
+if application_file.exists():
+    application_file.rename(application_file.with_name("PodiumAirApplication.kt"))
+replace_exact(
+    "app/src/main/AndroidManifest.xml",
+    'android:name=".BitChordApplication"',
+    'android:name=".PodiumAirApplication"',
+)
+
+# Give the common Google OAuth DEVELOPER_ERROR a useful diagnosis.
+screen = "app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt"
+replace_exact(
+    screen,
+    'connectError = e.message ?: context.getString(R.string.unknown_error)',
+    'connectError = if (e.statusCode == CommonStatusCodes.DEVELOPER_ERROR) {\n'
+    '                        context.getString(R.string.drive_oauth_setup_required)\n'
+    '                    } else {\n'
+    '                        e.message ?: context.getString(R.string.unknown_error)\n'
+    '                    }',
+    expected=1,
+)
+replace_exact(
+    screen,
+    '            } catch (e: Exception) {\n'
+    '                connectError = e.message ?: context.getString(R.string.unknown_error)\n'
+    '            }',
+    '            } catch (e: ApiException) {\n'
+    '                connectError = if (e.statusCode == CommonStatusCodes.DEVELOPER_ERROR) {\n'
+    '                    context.getString(R.string.drive_oauth_setup_required)\n'
+    '                } else {\n'
+    '                    e.message ?: context.getString(R.string.unknown_error)\n'
+    '                }\n'
+    '            } catch (e: Exception) {\n'
+    '                connectError = e.message ?: context.getString(R.string.unknown_error)\n'
+    '            }',
+)
+strings = project / "app/src/main/res/values/strings.xml"
+data = strings.read_text(encoding="utf-8")
+resource = """    <string name="drive_oauth_setup_required">Google Drive sign-in is not configured for this Podium Air build. Enable the Google Drive API and register an Android OAuth client for com.podium.air with this release signing certificate's SHA-1.</string>\n"""
+if 'name="drive_oauth_setup_required"' not in data:
+    data = data.replace("</resources>", resource + "</resources>")
+    strings.write_text(data, encoding="utf-8")
+ET.parse(strings)
+
+# Assertions make the overlay fail closed if upstream moves these features.
+replay_year = (project / "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt").read_text(encoding="utf-8")
+backup_text = (project / backup).read_text(encoding="utf-8")
+drive_text = (project / drive_backup).read_text(encoding="utf-8")
+screen_text = (project / screen).read_text(encoding="utf-8")
+assert 'text = "Podium Air"' in replay_year and 'text = "BitChord"' not in replay_year
+assert "podium-air-backup-" in backup_text and 'APP_TAG = "podium-air"' in backup_text
+assert 'LEGACY_APP_TAG = "bitchord"' in backup_text
+assert "file.app == APP_TAG || file.app == LEGACY_APP_TAG" in backup_text
+assert "podium_air_drive_backup" in drive_text and "LEGACY_PREFS" in drive_text
+assert "PREFS_MIGRATION_DONE" in drive_text and "drive_oauth_setup_required" in screen_text
+assert (source_root / "com/music/bitchord/PodiumAirApplication.kt").is_file()
+assert '.PodiumAirApplication' in (project / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+print("Podium Air Replay Year, backup identity, Drive preference migration and OAuth diagnostics applied.")
