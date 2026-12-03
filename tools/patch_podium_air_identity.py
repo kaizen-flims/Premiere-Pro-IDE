@@ -172,28 +172,20 @@ replace_exact(
 screen = "app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt"
 replace_exact(
     screen,
-    'connectError = e.message ?: context.getString(R.string.unknown_error)',
-    'connectError = if (e.statusCode == CommonStatusCodes.DEVELOPER_ERROR) {\n'
-    '                        context.getString(R.string.drive_oauth_setup_required)\n'
-    '                    } else {\n'
-    '                        e.message ?: context.getString(R.string.unknown_error)\n'
-    '                    }',
-    expected=1,
+    '    val context = LocalContext.current\n',
+    '    val context = LocalContext.current\n'
+    '    fun driveErrorMessage(error: Exception): String =\n'
+    '        if (error is ApiException && error.statusCode == CommonStatusCodes.DEVELOPER_ERROR) {\n'
+    '            context.getString(R.string.drive_oauth_setup_required)\n'
+    '        } else {\n'
+    '            error.message ?: context.getString(R.string.unknown_error)\n'
+    '        }\n',
 )
 replace_exact(
     screen,
-    '            } catch (e: Exception) {\n'
-    '                connectError = e.message ?: context.getString(R.string.unknown_error)\n'
-    '            }',
-    '            } catch (e: ApiException) {\n'
-    '                connectError = if (e.statusCode == CommonStatusCodes.DEVELOPER_ERROR) {\n'
-    '                    context.getString(R.string.drive_oauth_setup_required)\n'
-    '                } else {\n'
-    '                    e.message ?: context.getString(R.string.unknown_error)\n'
-    '                }\n'
-    '            } catch (e: Exception) {\n'
-    '                connectError = e.message ?: context.getString(R.string.unknown_error)\n'
-    '            }',
+    'connectError = e.message ?: context.getString(R.string.unknown_error)',
+    'connectError = driveErrorMessage(e)',
+    expected=3,
 )
 strings = project / "app/src/main/res/values/strings.xml"
 data = strings.read_text(encoding="utf-8")
