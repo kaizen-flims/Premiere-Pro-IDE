@@ -32,7 +32,7 @@ The official workflow maps these to the reusable build station's PODIUM_RELEASE_
 
 ## Output
 
-The Podium-Air-v2.1.0 artifact contains Podium-Air-v2.1.1.apk, the universal APK. This workflow does not create a GitHub Release or publish the APK automatically.
+The Podium-Air-v2.1.1 artifact contains Podium-Air-v2.1.1.apk, the universal APK. This workflow does not create a GitHub Release or publish the APK automatically.
 
 ## Branding assets
 
