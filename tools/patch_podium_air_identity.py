@@ -190,7 +190,7 @@ replace_exact(
 )
 strings = project / "app/src/main/res/values/strings.xml"
 data = strings.read_text(encoding="utf-8")
-resource = """    <string name="drive_oauth_setup_required">Google Drive sign-in is not configured for this Podium Air build. Enable the Google Drive API and register an Android OAuth client for com.podium.air with this release signing certificate's SHA-1.</string>\n"""
+resource = """    <string name="drive_oauth_setup_required">Google Drive setup is incomplete. Register an Android OAuth client for com.podium.air with the release signing certificate SHA-1 fingerprint.</string>\n"""
 if 'name="drive_oauth_setup_required"' not in data:
     data = data.replace("</resources>", resource + "</resources>")
     strings.write_text(data, encoding="utf-8")
