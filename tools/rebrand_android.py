@@ -62,6 +62,22 @@ data, prefix_count = re.subn(
 )
 if prefix_count != 1:
     raise SystemExit(f"Expected exactly one UPDATE_APK_PREFIX declaration, found {prefix_count}")
+# Keep the app module's compiler metadata reader compatible with the KMP
+# outputs and upstream libraries used by this pinned source snapshot.
+kotlin_block = """kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}"""
+kotlin_block_patched = """kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}"""
+if kotlin_block not in data:
+    raise SystemExit("Expected app Kotlin compiler options block not found.")
+data = data.replace(kotlin_block, kotlin_block_patched, 1)
 app_gradle.write_text(data, encoding="utf-8")
 
 # Replace brand mentions in XML text nodes only. Avoid rewriting markup,
