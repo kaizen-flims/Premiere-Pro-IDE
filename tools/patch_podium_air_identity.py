@@ -354,6 +354,9 @@ glass_data = replace_once(
     str(glass_bar),
     glass_data,
     "    val contentColor = glassContentColor()\n"
+    "    val selectedColor = contentColor\n"
+    "    val unselectedColor = contentColor.copy(alpha = 0.65f)\n",
+    "    val contentColor = glassContentColor()\n"
     "    val selectedColor = Color(0xFFE53935)\n"
     "    val unselectedColor = Color.White\n",
 )
