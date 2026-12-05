@@ -29,7 +29,7 @@ jobs:
 
       - name: Install Android build components
         run: |
-          sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+          sdkmanager --install "platforms;android-37.0" "cmake;3.22.1" "ndk;27.2.12479018"
           test -d "$ANDROID_HOME/platforms/android-37.0"
           test -d "$ANDROID_HOME/cmake/3.22.1"
           test -d "$ANDROID_HOME/ndk/27.2.12479018"
