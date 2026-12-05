@@ -264,7 +264,7 @@ tab_data = replace_once(
     str(tab_bar),
     tab_data,
     "import androidx.compose.runtime.CompositionLocalProvider\n",
-    "import androidx.compose.runtime.CompositionLocalProvider\nimport androidx.compose.runtime.compositionLocalOf\n",
+    "import androidx.compose.runtime.CompositionLocalProvider\nimport com.music.bitchord.ui.components.TAB_ICON_SIZE\nimport androidx.compose.runtime.compositionLocalOf\n",
 )
 tab_data = replace_once(
     str(tab_bar),
