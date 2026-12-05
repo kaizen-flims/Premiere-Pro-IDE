@@ -347,8 +347,7 @@ glass_data = replace_once(
     str(glass_bar),
     glass_data,
     "import androidx.compose.animation.AnimatedVisibilityScope\n",
-    "import androidx.compose.animation.AnimatedVisibilityScope\n"
-    "import androidx.compose.animation.animateColorAsState\n",
+    "import androidx.compose.animation.AnimatedVisibilityScope\n",
 )
 glass_data = replace_once(
     str(glass_bar),
@@ -383,6 +382,6 @@ assert "animatedTabIndex" in floating_result
 assert "lerp(Color.White, redAccent, redProgress)" in floating_result
 assert "redAccent.copy(alpha = 0.14f)" in floating_result
 assert "Color(0xFFE53935)" in glass_result
-assert "glassNavTabTint" in glass_result
+assert "val tint = if (isSelected) selectedColor else unselectedColor" in glass_result
 assert "Color.White" in glass_result
 print("Podium Air Chromatic Dock red/white selection accents applied.")
