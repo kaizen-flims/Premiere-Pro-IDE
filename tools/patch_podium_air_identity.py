@@ -373,28 +373,6 @@ glass_data = replace_once(
     "            val isSelected = index == selectedIndex\n"
     "            val tint = if (isSelected) selectedColor else unselectedColor\n",
 )
-glass_data = replace_once(
-    str(glass_bar),
-    glass_data,
-    "            val icon = @Composable {\\n",
-    "            val icon = @Composable {\\n"
-    "                val tint by animateColorAsState(\\n"
-    "                    targetValue = if (isSelected) selectedColor else unselectedColor,\\n"
-    "                    animationSpec = spring<Color>(dampingRatio = 0.72f, stiffness = 320f),\\n"
-    "                    label = \\"glassNavIconTint\\",\\n"
-    "                )\\n",
-)
-glass_data = replace_once(
-    str(glass_bar),
-    glass_data,
-    "            val title = @Composable {\\n",
-    "            val title = @Composable {\\n"
-    "                val tint by animateColorAsState(\\n"
-    "                    targetValue = if (isSelected) selectedColor else unselectedColor,\\n"
-    "                    animationSpec = spring<Color>(dampingRatio = 0.72f, stiffness = 320f),\\n"
-    "                    label = \\"glassNavTitleTint\\",\\n"
-    "                )\\n",
-)
 glass_bar.write_text(glass_data, encoding="utf-8")
 
 # Fail the build if upstream moves either dock implementation or the accent
