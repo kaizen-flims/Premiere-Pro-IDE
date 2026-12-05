@@ -365,13 +365,8 @@ glass_data = replace_once(
     "            indicatorColor = glassIndicatorColor(),",
     "            indicatorColor = Color(0xFFE53935).copy(alpha = 0.14f),",
 )
-glass_data = replace_once(
-    str(glass_bar),
-    glass_data,
-    "            val isSelected = index == selectedIndex\n",
-    "            val isSelected = index == selectedIndex\n"
-    "            val tint = if (isSelected) selectedColor else unselectedColor\n",
-)
+# Upstream v1.10.1 already declares the per-tab tint immediately after isSelected.
+# Do not inject a second declaration: that produced the duplicate Kotlin symbols.
 glass_bar.write_text(glass_data, encoding="utf-8")
 
 # Fail the build if upstream moves either dock implementation or the accent
