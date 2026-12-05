@@ -62,22 +62,33 @@ data, prefix_count = re.subn(
 )
 if prefix_count != 1:
     raise SystemExit(f"Expected exactly one UPDATE_APK_PREFIX declaration, found {prefix_count}")
-# Keep the app module's compiler metadata reader compatible with the KMP
-# outputs and upstream libraries used by this pinned source snapshot.
+# Keep the Android app and both KMP modules on the same Kotlin compiler line.
+# The pinned source has dependencies published with Kotlin 2.4 metadata; using
+# the older app compiler caused metadata reader failures. Align all Kotlin
+# Gradle plugins (Android, Multiplatform, JVM, Compose and Serialization).
+root_build = project / "build.gradle.kts"
+root_data = root_build.read_text(encoding="utf-8")
+old_kotlin_plugin_version = 'version "2.3.20"'
+new_kotlin_plugin_version = 'version "2.4.10"'
+plugin_version_count = root_data.count(old_kotlin_plugin_version)
+if plugin_version_count != 5:
+    raise SystemExit(
+        f"Expected five Kotlin plugin versions at 2.3.20, found {plugin_version_count}"
+    )
+root_build.write_text(
+    root_data.replace(old_kotlin_plugin_version, new_kotlin_plugin_version),
+    encoding="utf-8",
+)
+
+# Confirm the app module retains the same JVM target without suppressing
+# Kotlin metadata compatibility checks.
 kotlin_block = """kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }"""
-kotlin_block_patched = """kotlin {
-    compilerOptions {
-        freeCompilerArgs.add("-Xskip-metadata-version-check")
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-    }
-}"""
 if kotlin_block not in data:
     raise SystemExit("Expected app Kotlin compiler options block not found.")
-data = data.replace(kotlin_block, kotlin_block_patched, 1)
 app_gradle.write_text(data, encoding="utf-8")
 
 # Replace brand mentions in XML text nodes only. Avoid rewriting markup,
