@@ -241,3 +241,152 @@ assert "PREFS_MIGRATION_DONE" in drive_text and "drive_oauth_setup_required" in 
 assert (source_root / "com/music/bitchord/PodiumAirApplication.kt").is_file()
 assert '.PodiumAirApplication' in (project / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 print("Podium Air Replay Year, backup identity, Drive preference migration and OAuth diagnostics applied.")
+
+
+# Restore Podium Air's signature red navigation accent. The standard floating
+# bar derives each tab's tint from the pill's *drawn* position, not selectedIndex,
+# so colour follows both the spring animation and a live horizontal drag.
+def replace_once(path, source, old, new, expected=1):
+    count = source.count(old)
+    if count != expected:
+        raise SystemExit(
+            f"{path}: expected {expected} occurrence(s) of chromatic-dock target, found {count}"
+        )
+    return source.replace(old, new, expected)
+
+floating_bar = project / "app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt"
+bar_data = floating_bar.read_text(encoding="utf-8")
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "import androidx.compose.ui.graphics.Color\n",
+    "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.lerp\n",
+)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "    val container = MaterialTheme.colorScheme.surface\n",
+    "    val container = MaterialTheme.colorScheme.surface\n"
+    "    val redAccent = Color(0xFFE53935)\n",
+)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "    val lag = if (tabStepPx > 0f) {\n"
+    "        (abs(pillTargetPx - animatedPillOffset) / tabStepPx).coerceIn(0f, 1f)\n"
+    "    } else {\n"
+    "        0f\n"
+    "    }\n",
+    "    val lag = if (tabStepPx > 0f) {\n"
+    "        (abs(pillTargetPx - animatedPillOffset) / tabStepPx).coerceIn(0f, 1f)\n"
+    "    } else {\n"
+    "        0f\n"
+    "    }\n"
+    "\n"
+    "    // Track the pill's rendered position so adjacent tabs cross-fade through red.\n"
+    "    val animatedTabIndex = if (tabStepPx > 0f && tabs.isNotEmpty()) {\n"
+    "        (animatedPillOffset / tabStepPx).coerceIn(0f, tabs.lastIndex.toFloat())\n"
+    "    } else {\n"
+    "        selectedIndex.toFloat()\n"
+    "    }\n",
+)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    ".background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),",
+    ".background(redAccent.copy(alpha = 0.14f)),",
+)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "            val glassTint = glassContentColor()\n"
+    "            val adaptiveTint = if (useGlass) glassTint else null\n"
+    "            tabs.forEachIndexed { index, tab ->\n",
+    "            tabs.forEachIndexed { index, tab ->\n"
+    "                val redProgress = (1f - abs(animatedTabIndex - index)).coerceIn(0f, 1f)\n"
+    "                val tint = lerp(Color.White, redAccent, redProgress)\n",
+)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "                    selectedTint = adaptiveTint,\n"
+    "                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),\n",
+    "                    tint = tint,\n",
+)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "    /** Overrides the theme's primary/onSurfaceVariant tint — see the glass branch above. */\n"
+    "    selectedTint: Color? = null,\n"
+    "    unselectedTint: Color? = null,\n",
+    "    /** Colour interpolated from the selection pill's rendered position. */\n"
+    "    tint: Color,\n",
+)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "    val haptics = rememberHaptics()\n"
+    "    val tint by animateColorAsState(\n"
+    "        targetValue = if (selected) {\n"
+    "            selectedTint ?: MaterialTheme.colorScheme.primary\n"
+    "        } else {\n"
+    "            unselectedTint ?: MaterialTheme.colorScheme.onSurfaceVariant\n"
+    "        },\n"
+    "        animationSpec = tween(200),\n"
+    "        label = \"tabTint\",\n"
+    "    )\n",
+    "    val haptics = rememberHaptics()\n",
+)
+floating_bar.write_text(bar_data, encoding="utf-8")
+
+# The liquid-glass variant uses the same red/white palette and a spring colour
+# transition. Its selection pill retains the red-tinted translucent lens.
+glass_bar = project / "app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt"
+glass_data = glass_bar.read_text(encoding="utf-8")
+glass_data = replace_once(
+    str(glass_bar),
+    glass_data,
+    "import androidx.compose.animation.AnimatedVisibilityScope\n",
+    "import androidx.compose.animation.AnimatedVisibilityScope\n"
+    "import androidx.compose.animation.animateColorAsState\n",
+)
+glass_data = replace_once(
+    str(glass_bar),
+    glass_data,
+    "    val contentColor = glassContentColor()\n"
+    "    val selectedColor = contentColor\n"
+    "    val unselectedColor = contentColor.copy(alpha = 0.65f)\n",
+    "    val selectedColor = Color(0xFFE53935)\n"
+    "    val unselectedColor = Color.White\n",
+)
+glass_data = replace_once(
+    str(glass_bar),
+    glass_data,
+    "            indicatorColor = glassIndicatorColor(),",
+    "            indicatorColor = Color(0xFFE53935).copy(alpha = 0.14f),",
+)
+glass_data = replace_once(
+    str(glass_bar),
+    glass_data,
+    "            val isSelected = index == selectedIndex\n"
+    "            val tint = if (isSelected) selectedColor else unselectedColor\n",
+    "            val isSelected = index == selectedIndex\n"
+    "            val tint by animateColorAsState(\n"
+    "                targetValue = if (isSelected) selectedColor else unselectedColor,\n"
+    "                animationSpec = spring<Color>(dampingRatio = 0.72f, stiffness = 320f),\n"
+    "                label = \"glassNavTabTint\",\n"
+    "            )\n",
+)
+glass_bar.write_text(glass_data, encoding="utf-8")
+
+# Fail the build if upstream moves either dock implementation or the accent
+# interpolation is accidentally removed from the workshop overlay.
+floating_result = floating_bar.read_text(encoding="utf-8")
+glass_result = glass_bar.read_text(encoding="utf-8")
+assert "animatedTabIndex" in floating_result
+assert "lerp(Color.White, redAccent, redProgress)" in floating_result
+assert "redAccent.copy(alpha = 0.14f)" in floating_result
+assert "Color(0xFFE53935)" in glass_result
+assert "glassNavTabTint" in glass_result
+assert "Color.White" in glass_result
+print("Podium Air Chromatic Dock red/white selection accents applied.")
