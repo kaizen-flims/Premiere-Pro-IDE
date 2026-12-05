@@ -372,11 +372,7 @@ glass_data = replace_once(
     "            val isSelected = index == selectedIndex\n"
     "            val tint = if (isSelected) selectedColor else unselectedColor\n",
     "            val isSelected = index == selectedIndex\n"
-    "            val tint by animateColorAsState(\n"
-    "                targetValue = if (isSelected) selectedColor else unselectedColor,\n"
-    "                animationSpec = spring<Color>(dampingRatio = 0.72f, stiffness = 320f),\n"
-    "                label = \"glassNavTabTint\",\n"
-    "            )\n",
+    "            val tint = if (isSelected) selectedColor else unselectedColor\n",
 )
 glass_bar.write_text(glass_data, encoding="utf-8")
 
