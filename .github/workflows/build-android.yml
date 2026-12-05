@@ -1,7 +1,13 @@
 name: Build Podium Air Android Debug
 
 on:
-  workflow_call:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Podium Air source branch or tag to build"
+        required: true
+        default: "main"
+        type: string
 
 permissions:
   contents: read
@@ -12,11 +18,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - name: Checkout Podium Air workstation source
+      - name: Checkout Podium Air source
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository }}
-          ref: ${{ github.sha }}
+          repository: kaizen-flims/Podium-Air
+          ref: ${{ inputs.source_ref }}
+          path: podium-air
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -37,6 +44,7 @@ jobs:
           test -d "$ANDROID_HOME/ndk/27.2.12479018"
 
       - name: Build Dev Debug universal APK
+        working-directory: podium-air
         run: |
           chmod +x ./gradlew
 
@@ -55,13 +63,14 @@ jobs:
               exit 0
             fi
 
-            if [ "$attempt" -eq $(("${#delays[@]}" - 1)) ]; then
+            if [ "$attempt" -eq $(( "${#delays[@]}" - 1 )) ]; then
               echo "::error::Gradle build failed after ${#delays[@]} attempts."
               exit 1
             fi
           done
 
       - name: Verify debug APK
+        working-directory: podium-air
         run: |
           APK="$(find app/build/outputs/apk/dev/debug -maxdepth 1 -type f -name '*universal*.apk' | head -n 1)"
           if [ -z "$APK" ]; then
@@ -78,8 +87,8 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.podium.air.dev'"
           "$APKSIGNER" verify --verbose "$APK"
 
-          cp "$APK" Podium-Air-Dev-Debug.apk
-          ls -lh Podium-Air-Dev-Debug.apk
+          cp "$APK" "$GITHUB_WORKSPACE/Podium-Air-Dev-Debug.apk"
+          ls -lh "$GITHUB_WORKSPACE/Podium-Air-Dev-Debug.apk"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
