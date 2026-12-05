@@ -39,7 +39,27 @@ jobs:
       - name: Build Dev Debug universal APK
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleDevDebug
+
+          # Maven Central can temporarily return HTTP 429 on GitHub-hosted runners.
+          # Retry with increasing delays; successful downloads remain in Gradle's cache.
+          delays=(0 20 45 90)
+          for attempt in "${!delays[@]}"; do
+            delay="${delays[$attempt]}"
+            if [ "$delay" -gt 0 ]; then
+              echo "Waiting ${delay}s before Gradle retry..."
+              sleep "$delay"
+            fi
+
+            echo "Gradle build attempt $((attempt + 1))/${#delays[@]}"
+            if ./gradlew --no-daemon --max-workers=2 --stacktrace :app:assembleDevDebug; then
+              exit 0
+            fi
+
+            if [ "$attempt" -eq $(("${#delays[@]}" - 1)) ]; then
+              echo "::error::Gradle build failed after ${#delays[@]} attempts."
+              exit 1
+            fi
+          done
 
       - name: Verify debug APK
         run: |
