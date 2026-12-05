@@ -243,25 +243,176 @@ assert '.PodiumAirApplication' in (project / "app/src/main/AndroidManifest.xml")
 print("Podium Air Replay Year, backup identity, Drive preference migration and OAuth diagnostics applied.")
 
 
-# Restore Podium Air's signature red navigation accent. The standard floating
-# bar derives each tab's tint from the pill's *drawn* position, not selectedIndex,
-# so colour follows both the spring animation and a live horizontal drag.
+# Implement the X-ray pill scanner in both navigation implementations.
+# The red glyph is a second drawing of the icon, clipped to the pill's live
+# capsule path. The base glyph remains theme-aware everywhere outside it.
 def replace_once(path, source, old, new, expected=1):
     count = source.count(old)
     if count != expected:
         raise SystemExit(
-            f"{path}: expected {expected} occurrence(s) of chromatic-dock target, found {count}"
+            f"{path}: expected {expected} occurrence(s) of dock scanner target, found {count}"
         )
     return source.replace(old, new, expected)
 
+
+# The glass bar is implemented in a vendored tab-bar component. Publish the
+# live pill geometry to each tab icon through a CompositionLocal, including
+# its actual spring/drag position, lifted size and animated glyph scale.
+tab_bar = project / "app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt"
+tab_data = tab_bar.read_text(encoding="utf-8")
+tab_data = replace_once(
+    str(tab_bar),
+    tab_data,
+    "import androidx.compose.runtime.CompositionLocalProvider\n",
+    "import androidx.compose.runtime.CompositionLocalProvider\nimport androidx.compose.runtime.compositionLocalOf\n",
+)
+tab_data = replace_once(
+    str(tab_bar),
+    tab_data,
+    "private val DefaultTabBarContentModifier: @Composable () -> Modifier = { Modifier }\n",
+    "private val DefaultTabBarContentModifier: @Composable () -> Modifier = { Modifier }\n"
+    "\n"
+    "internal data class PillScanBounds(\n"
+    "    val pillLeftPx: Float,\n"
+    "    val pillTopPx: Float,\n"
+    "    val pillRightPx: Float,\n"
+    "    val pillBottomPx: Float,\n"
+    "    val iconCenterXPx: Float,\n"
+    "    val iconCenterYPx: Float,\n"
+    "    val iconScale: Float,\n"
+    ")\n"
+    "\n"
+    "internal val LocalPillScanBounds = compositionLocalOf<PillScanBounds?> { null }\n",
+)
+tab_data = replace_once(
+    str(tab_bar),
+    tab_data,
+    "    val showPill = selectedTabIndex >= 0 && tabWidthPx > 0f\n",
+    "    val showPill = selectedTabIndex >= 0 && tabWidthPx > 0f\n"
+    "    val livePillCenter = pillCenterInRow(pill.position)\n"
+    "    val livePillSize = pill.liveSize(restSize, liftedSize)\n"
+    "    val livePillLeft = livePillCenter.x - livePillSize.width / 2f\n"
+    "    val livePillTop = livePillCenter.y - livePillSize.height / 2f\n"
+    "    val livePillRight = livePillCenter.x + livePillSize.width / 2f\n"
+    "    val livePillBottom = livePillCenter.y + livePillSize.height / 2f\n"
+    "    val scanIconSizePx = with(density) { TAB_ICON_SIZE.toPx() }\n"
+    "    val scanIconCenterYPx = padTopPx + scanIconSizePx / 2f\n",
+)
+tab_data = replace_once(
+    str(tab_bar),
+    tab_data,
+    "                    tabs.forEach { tab ->\n",
+    "                    tabs.forEachIndexed { tabIndex, tab ->\n",
+)
+tab_data = replace_once(
+    str(tab_bar),
+    tab_data,
+    "                        val iconScale by animateFloatAsState(\n"
+    "                            targetValue = if (isSelected) 1.08f else 1f,\n"
+    "                            animationSpec = selectionSpec,\n"
+    "                            label = \"glassTabScale\"\n"
+    "                        )\n"
+    "                        Tab(\n",
+    "                        val iconScale by animateFloatAsState(\n"
+    "                            targetValue = if (isSelected) 1.08f else 1f,\n"
+    "                            animationSpec = selectionSpec,\n"
+    "                            label = \"glassTabScale\"\n"
+    "                        )\n"
+    "                        val tabCenterX = if (isRtl) {\n"
+    "                            rowSize.width - (tabIndex * tabStepPx + tabWidthPx / 2f)\n"
+    "                        } else {\n"
+    "                            tabIndex * tabStepPx + tabWidthPx / 2f\n"
+    "                        }\n"
+    "                        val scanBounds = if (showPill) {\n"
+    "                            PillScanBounds(\n"
+    "                                pillLeftPx = livePillLeft,\n"
+    "                                pillTopPx = livePillTop,\n"
+    "                                pillRightPx = livePillRight,\n"
+    "                                pillBottomPx = livePillBottom,\n"
+    "                                iconCenterXPx = tabCenterX,\n"
+    "                                iconCenterYPx = scanIconCenterYPx,\n"
+    "                                iconScale = iconScale,\n"
+    "                            )\n"
+    "                        } else null\n"
+    "                        Tab(\n",
+)
+tab_data = replace_once(
+    str(tab_bar),
+    tab_data,
+    "                                    tab.icon()\n",
+    "                                    CompositionLocalProvider(LocalPillScanBounds provides scanBounds) {\n"
+    "                                        tab.icon()\n"
+    "                                    }\n",
+)
+tab_bar.write_text(tab_data, encoding="utf-8")
+
+
+# Shared drawing helper: map the pill's live rounded-rectangle capsule into the
+# icon's local coordinates, undoing the icon's animated scale before clipping.
 floating_bar = project / "app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt"
 bar_data = floating_bar.read_text(encoding="utf-8")
+for obsolete_import in (
+    "import androidx.compose.animation.animateColorAsState\n",
+    "import androidx.compose.animation.core.tween\n",
+):
+    if obsolete_import not in bar_data:
+        raise SystemExit(f"FloatingBottomBar.kt: expected import not found: {obsolete_import.strip()}")
+    bar_data = bar_data.replace(obsolete_import, "", 1)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "import androidx.compose.ui.draw.clip\n",
+    "import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.draw.drawWithContent\n",
+)
 bar_data = replace_once(
     str(floating_bar),
     bar_data,
     "import androidx.compose.ui.graphics.Color\n",
-    "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.lerp\n",
+    "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.Path\nimport androidx.compose.ui.graphics.drawscope.clipPath\n",
 )
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "import dev.chrisbanes.haze.HazeState\n",
+    "import com.music.bitchord.ui.components.floatingtabbar.PillScanBounds\nimport dev.chrisbanes.haze.HazeState\n",
+)
+
+helper = """
+/**
+ * Draw only the portion of the red icon that is physically inside the pill.
+ * Bounds are expressed in the tab row's coordinates; this maps the pill path
+ * into icon-local coordinates and compensates for the icon's animated scale.
+ */
+internal fun Modifier.pillScanOverlay(bounds: PillScanBounds): Modifier = drawWithContent {
+    val scale = bounds.iconScale.coerceAtLeast(0.001f)
+    val centerX = size.width / 2f
+    val centerY = size.height / 2f
+    val left = centerX + (bounds.pillLeftPx - bounds.iconCenterXPx) / scale
+    val right = centerX + (bounds.pillRightPx - bounds.iconCenterXPx) / scale
+    val top = centerY + (bounds.pillTopPx - bounds.iconCenterYPx) / scale
+    val bottom = centerY + (bounds.pillBottomPx - bounds.iconCenterYPx) / scale
+    if (right > left && bottom > top) {
+        val radius = minOf(right - left, bottom - top) / 2f
+        val capsule = Path().apply {
+            moveTo(left + radius, top)
+            lineTo(right - radius, top)
+            quadraticTo(right, top, right, top + radius)
+            lineTo(right, bottom - radius)
+            quadraticTo(right, bottom, right - radius, bottom)
+            lineTo(left + radius, bottom)
+            quadraticTo(left, bottom, left, bottom - radius)
+            lineTo(left, top + radius)
+            quadraticTo(left, top, left + radius, top)
+            close()
+        }
+        clipPath(capsule) { this@drawWithContent.drawContent() }
+    }
+}
+
+"""
+insert_after = "data class BottomTab(\n    val label: String,\n    val icon: ImageVector,\n)\n"
+bar_data = replace_once(str(floating_bar), bar_data, insert_after, insert_after + helper)
+
 bar_data = replace_once(
     str(floating_bar),
     bar_data,
@@ -282,36 +433,67 @@ bar_data = replace_once(
     "    } else {\n"
     "        0f\n"
     "    }\n"
-    "\n"
-    "    // Track the pill's rendered position so adjacent tabs cross-fade through red.\n"
-    "    val animatedTabIndex = if (tabStepPx > 0f && tabs.isNotEmpty()) {\n"
-    "        (animatedPillOffset / tabStepPx).coerceIn(0f, tabs.lastIndex.toFloat())\n"
-    "    } else {\n"
-    "        selectedIndex.toFloat()\n"
-    "    }\n",
-)
-bar_data = replace_once(
-    str(floating_bar),
-    bar_data,
-    ".background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),",
-    ".background(redAccent.copy(alpha = 0.14f)),",
+    "    val pillScaleX = 1f + lag * STRETCH\n"
+    "    val pillScaleY = 1f - lag * STRETCH * SQUASH\n"
+    "    val pillWidthPx = tabWidthPx * pillScaleX\n"
+    "    val pillHeightPx = rowSize.height * pillScaleY\n"
+    "    val pillCenterXPx = animatedPillOffset + tabWidthPx / 2f\n"
+    "    val pillCenterYPx = rowSize.height / 2f\n"
+    "    val pillLeftPx = pillCenterXPx - pillWidthPx / 2f\n"
+    "    val pillTopPx = pillCenterYPx - pillHeightPx / 2f\n"
+    "    val iconSizePx = with(density) { TAB_ICON_SIZE.toPx() }\n"
+    "    val iconCenterYPx = with(density) { TAB_VERTICAL_PADDING.toPx() } + iconSizePx / 2f\n",
 )
 bar_data = replace_once(
     str(floating_bar),
     bar_data,
     "            val glassTint = glassContentColor()\n"
     "            val adaptiveTint = if (useGlass) glassTint else null\n"
-    "            tabs.forEachIndexed { index, tab ->\n",
     "            tabs.forEachIndexed { index, tab ->\n"
-    "                val redProgress = (1f - abs(animatedTabIndex - index)).coerceIn(0f, 1f)\n"
-    "                val tint = lerp(Color.White, redAccent, redProgress)\n",
-)
-bar_data = replace_once(
-    str(floating_bar),
-    bar_data,
+    "                BottomBarItem(\n"
+    "                    tab = tab,\n"
+    "                    selected = index == selectedIndex,\n"
+    "                    glassSpec = glassSpec,\n"
     "                    selectedTint = adaptiveTint,\n"
-    "                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),\n",
-    "                    tint = tint,\n",
+    "                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),\n"
+    "                    onClick = { onTabSelected(index) },\n"
+    "                    onActiveTabTap = onActiveTabTap,\n"
+    "                    modifier = Modifier.weight(1f),\n"
+    "                )\n"
+    "            }\n",
+    "            val glassTint = glassContentColor()\n"
+    "            val iconBaseTint = if (useGlass) glassTint else MaterialTheme.colorScheme.onSurface\n"
+    "            val inactiveLabelTint = if (useGlass) {\n"
+    "                glassTint.copy(alpha = 0.65f)\n"
+    "            } else {\n"
+    "                MaterialTheme.colorScheme.onSurfaceVariant\n"
+    "            }\n"
+    "            tabs.forEachIndexed { index, tab ->\n"
+    "                val scanBounds = if (tabWidthPx > 0f && rowSize.height > 0) {\n"
+    "                    PillScanBounds(\n"
+    "                        pillLeftPx = pillLeftPx,\n"
+    "                        pillTopPx = pillTopPx,\n"
+    "                        pillRightPx = pillLeftPx + pillWidthPx,\n"
+    "                        pillBottomPx = pillTopPx + pillHeightPx,\n"
+    "                        iconCenterXPx = index * tabStepPx + tabWidthPx / 2f,\n"
+    "                        iconCenterYPx = iconCenterYPx,\n"
+    "                        iconScale = 1f,\n"
+    "                    )\n"
+    "                } else null\n"
+    "                val selected = index == selectedIndex\n"
+    "                BottomBarItem(\n"
+    "                    tab = tab,\n"
+    "                    selected = selected,\n"
+    "                    glassSpec = glassSpec,\n"
+    "                    baseIconTint = iconBaseTint,\n"
+    "                    labelTint = if (selected) redAccent else inactiveLabelTint,\n"
+    "                    redAccent = redAccent,\n"
+    "                    pillScanBounds = scanBounds,\n"
+    "                    onClick = { onTabSelected(index) },\n"
+    "                    onActiveTabTap = onActiveTabTap,\n"
+    "                    modifier = Modifier.weight(1f),\n"
+    "                )\n"
+    "            }\n",
 )
 bar_data = replace_once(
     str(floating_bar),
@@ -319,8 +501,12 @@ bar_data = replace_once(
     "    /** Overrides the theme's primary/onSurfaceVariant tint — see the glass branch above. */\n"
     "    selectedTint: Color? = null,\n"
     "    unselectedTint: Color? = null,\n",
-    "    /** Colour interpolated from the selection pill's rendered position. */\n"
-    "    tint: Color,\n",
+    "    /** Theme-aware glyph colour beneath the moving red scanner. */\n"
+    "    baseIconTint: Color,\n"
+    "    /** Labels remain independent of the pill scanner. */\n"
+    "    labelTint: Color,\n"
+    "    redAccent: Color,\n"
+    "    pillScanBounds: PillScanBounds?,\n",
 )
 bar_data = replace_once(
     str(floating_bar),
@@ -337,17 +523,64 @@ bar_data = replace_once(
     "    )\n",
     "    val haptics = rememberHaptics()\n",
 )
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "        Icon(\n"
+    "            imageVector = tab.icon,\n"
+    "            contentDescription = tab.label,\n"
+    "            tint = tint,\n"
+    "            modifier = Modifier\n"
+    "                .size(TAB_ICON_SIZE)\n"
+    "                .graphicsLayer {\n"
+    "                    scaleX = scale\n"
+    "                    scaleY = scale\n"
+    "                },\n"
+    "        )\n",
+    "        Box(\n"
+    "            modifier = Modifier\n"
+    "                .size(TAB_ICON_SIZE)\n"
+    "                .graphicsLayer {\n"
+    "                    scaleX = scale\n"
+    "                    scaleY = scale\n"
+    "                },\n"
+    "        ) {\n"
+    "            Icon(\n"
+    "                imageVector = tab.icon,\n"
+    "                contentDescription = tab.label,\n"
+    "                tint = baseIconTint,\n"
+    "                modifier = Modifier.size(TAB_ICON_SIZE),\n"
+    "            )\n"
+    "            val currentScan = pillScanBounds?.copy(iconScale = scale)\n"
+    "            if (currentScan != null) {\n"
+    "                Icon(\n"
+    "                    imageVector = tab.icon,\n"
+    "                    contentDescription = null,\n"
+    "                    tint = redAccent,\n"
+    "                    modifier = Modifier.size(TAB_ICON_SIZE).pillScanOverlay(currentScan),\n"
+    "                )\n"
+    "            }\n"
+    "        }\n",
+)
+bar_data = replace_once(
+    str(floating_bar),
+    bar_data,
+    "            color = tint,\n",
+    "            color = labelTint,\n",
+)
 floating_bar.write_text(bar_data, encoding="utf-8")
 
-# The liquid-glass variant uses the same red/white palette and a spring colour
-# transition. Its selection pill retains the red-tinted translucent lens.
+
+# Apply the same scanner to the liquid-glass bar. Its vendored pill motion
+# publishes the exact lifted/spring position, including a live finger drag.
 glass_bar = project / "app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt"
 glass_data = glass_bar.read_text(encoding="utf-8")
 glass_data = replace_once(
     str(glass_bar),
     glass_data,
-    "import androidx.compose.animation.AnimatedVisibilityScope\n",
-    "import androidx.compose.animation.AnimatedVisibilityScope\n",
+    "import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection\n",
+    "import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection\n"
+    "import com.music.bitchord.ui.components.floatingtabbar.LocalPillScanBounds\n",
 )
 glass_data = replace_once(
     str(glass_bar),
@@ -357,7 +590,7 @@ glass_data = replace_once(
     "    val unselectedColor = contentColor.copy(alpha = 0.65f)\n",
     "    val contentColor = glassContentColor()\n"
     "    val selectedColor = Color(0xFFE53935)\n"
-    "    val unselectedColor = Color.White\n",
+    "    val unselectedColor = contentColor.copy(alpha = 0.65f)\n",
 )
 glass_data = replace_once(
     str(glass_bar),
@@ -365,18 +598,53 @@ glass_data = replace_once(
     "            indicatorColor = glassIndicatorColor(),",
     "            indicatorColor = Color(0xFFE53935).copy(alpha = 0.14f),",
 )
-# Upstream v1.10.1 already declares the per-tab tint immediately after isSelected.
-# Do not inject a second declaration: that produced the duplicate Kotlin symbols.
+glass_data = replace_once(
+    str(glass_bar),
+    glass_data,
+    "            val icon = @Composable {\n"
+    "                Icon(\n"
+    "                    imageVector = tab.icon,\n"
+    "                    contentDescription = tab.label,\n"
+    "                    tint = tint,\n"
+    "                    modifier = Modifier.size(TAB_ICON_SIZE),\n"
+    "                )\n"
+    "            }\n",
+    "            val icon = @Composable {\n"
+    "                val scanBounds = LocalPillScanBounds.current\n"
+    "                val baseTint = if (scanBounds == null && isSelected) selectedColor else contentColor\n"
+    "                Box(Modifier.size(TAB_ICON_SIZE)) {\n"
+    "                    Icon(\n"
+    "                        imageVector = tab.icon,\n"
+    "                        contentDescription = tab.label,\n"
+    "                        tint = baseTint,\n"
+    "                        modifier = Modifier.size(TAB_ICON_SIZE),\n"
+    "                    )\n"
+    "                    if (scanBounds != null) {\n"
+    "                        Icon(\n"
+    "                            imageVector = tab.icon,\n"
+    "                            contentDescription = null,\n"
+    "                            tint = selectedColor,\n"
+    "                            modifier = Modifier.size(TAB_ICON_SIZE).pillScanOverlay(scanBounds),\n"
+    "                        )\n"
+    "                    }\n"
+    "                }\n"
+    "            }\n",
+)
 glass_bar.write_text(glass_data, encoding="utf-8")
 
-# Fail the build if upstream moves either dock implementation or the accent
-# interpolation is accidentally removed from the workshop overlay.
+
+# Fail closed if a pinned upstream revision moves either dock or removes the
+# scanner's live geometry path.
+tab_result = tab_bar.read_text(encoding="utf-8")
 floating_result = floating_bar.read_text(encoding="utf-8")
 glass_result = glass_bar.read_text(encoding="utf-8")
-assert "animatedTabIndex" in floating_result
-assert "lerp(Color.White, redAccent, redProgress)" in floating_result
-assert "redAccent.copy(alpha = 0.14f)" in floating_result
+assert "LocalPillScanBounds provides scanBounds" in tab_result
+assert "livePillCenter = pillCenterInRow(pill.position)" in tab_result
+assert "PillScanBounds" in tab_result
+assert "pillScanOverlay" in floating_result and "pillScanOverlay" in glass_result
+assert "clipPath(capsule)" in floating_result
 assert "Color(0xFFE53935)" in glass_result
-assert "val tint = if (isSelected) selectedColor else unselectedColor" in glass_result
-assert "Color.White" in glass_result
-print("Podium Air Chromatic Dock red/white selection accents applied.")
+assert "LocalPillScanBounds.current" in glass_result
+assert "animatedTabIndex" not in floating_result
+assert "lerp(Color.White, redAccent" not in floating_result
+print("Podium Air live X-ray pill scanner applied: red tracks the rendered capsule while dragging and springing; base icons adapt to light/dark mode.")
