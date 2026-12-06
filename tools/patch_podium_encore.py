@@ -224,7 +224,7 @@ stories = "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories
 replace_exact(stories,
     'contentDescription = stringResource(R.string.share_my_replay),',
     'contentDescription = stringResource(R.string.encore_share_title),')
-replace_exact(stories, text = "Replay ${year % 100}",, 'text = "ENCORE $year",')
+replace_exact(stories, 'text = "Replay ${year % 100}",', 'text = "ENCORE $year",')
 replace_exact(stories, 'text = "Podium Air",', 'text = "PODIUM AIR",')
 
 share = "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearShareSheet.kt"
