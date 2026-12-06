@@ -56,11 +56,20 @@ import java.util.Locale
  * The scroll composition follows the Apple Music Replay reference recording.
  */
 @Composable
-fun EncoreLandingPage(year: ReplayYear, onClose: () -> Unit, onEnterReplay: () -> Unit) {
-    val opening = remember(year.year) { Animatable(0f) }
-    LaunchedEffect(year.year) {
-        opening.snapTo(0f)
-        opening.animateTo(1f, tween(1_180, easing = FastOutSlowInEasing))
+fun EncoreLandingPage(
+    year: ReplayYear,
+    onClose: () -> Unit,
+    onEnterReplay: () -> Unit,
+    playOpeningTransition: Boolean = true,
+) {
+    val opening = remember(year.year) { Animatable(if (playOpeningTransition) 0f else 1f) }
+    LaunchedEffect(year.year, playOpeningTransition) {
+        if (playOpeningTransition) {
+            opening.snapTo(0f)
+            opening.animateTo(1f, tween(1_180, easing = FastOutSlowInEasing))
+        } else {
+            opening.snapTo(1f)
+        }
     }
     val revealPage = ((opening.value - 0.68f) / 0.32f).coerceIn(0f, 1f)
     val summary = year.data.summary
