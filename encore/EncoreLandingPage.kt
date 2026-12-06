@@ -290,7 +290,7 @@ private fun EncoreOpeningMorph(
             Image(
                 painter = painterResource(Res.drawable.encore_26),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize().alpha(1f - p),
             )
 
