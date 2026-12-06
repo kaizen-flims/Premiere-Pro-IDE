@@ -1,6 +1,11 @@
 package com.music.bitchord.ui.replay.year
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -34,18 +39,27 @@ fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
     BackHandler(enabled = sharing != null) { sharing = null }
 
     if (open) {
-        if (replayOpen) {
-            EncoreScrollStories(
-                year = year,
-                onClose = { replayOpen = false },
-                onShare = { slide -> sharing = slide },
-            )
-        } else {
-            EncoreLandingPage(
-                year = year,
-                onClose = onClose,
-                onEnterReplay = { replayOpen = true },
-            )
+        AnimatedContent(
+            targetState = replayOpen,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(360)) togetherWith
+                    fadeOut(animationSpec = tween(240))
+            },
+            label = "encore-landing-to-replay",
+        ) { showReplay ->
+            if (showReplay) {
+                EncoreScrollStories(
+                    year = year,
+                    onClose = { replayOpen = false },
+                    onShare = { slide -> sharing = slide },
+                )
+            } else {
+                EncoreLandingPage(
+                    year = year,
+                    onClose = onClose,
+                    onEnterReplay = { replayOpen = true },
+                )
+            }
         }
     }
 
