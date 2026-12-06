@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -268,11 +269,13 @@ private fun EncoreOpeningMorph(
 ) {
     BoxWithConstraints(modifier) {
         val p = progress.coerceIn(0f, 1f)
-        val compactWidth = maxWidth - 48.dp
+        val viewportWidth = this.maxWidth
+        val viewportHeight = this.maxHeight
+        val compactWidth = viewportWidth - 48.dp
         val compactHeight = compactWidth / (1157f / 1536f)
-        val width = lerp(compactWidth, maxWidth, p)
-        val height = lerp(compactHeight, maxHeight, p)
-        val top = lerp(maxHeight * 0.168f, 0.dp, p)
+        val width = lerp(compactWidth, viewportWidth, p)
+        val height = lerp(compactHeight, viewportHeight, p)
+        val top = lerp(viewportHeight * 0.168f, 0.dp, p)
         val corner = lerp(22.dp, 0.dp, p)
 
         Box(
@@ -309,7 +312,7 @@ private fun EncoreOpeningMorph(
                 "’${year.year.toString().takeLast(2)}",
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = lerp(maxWidth * -0.34f, 0.dp, p), y = lerp(height * 0.35f, 22.dp, p))
+                    .offset(x = lerp(viewportWidth * -0.34f, 0.dp, p), y = lerp(height * 0.35f, 22.dp, p))
                     .alpha(p),
                 color = Color.White,
                 fontSize = lerp(78.sp, 25.sp, p),
