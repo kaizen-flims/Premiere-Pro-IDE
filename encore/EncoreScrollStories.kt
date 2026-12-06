@@ -21,12 +21,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -34,11 +37,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,6 +74,7 @@ fun EncoreScrollStories(
     year: ReplayYear,
     onClose: () -> Unit,
     onShare: (YearSlide) -> Unit,
+    onShareSelection: (List<YearSlide>) -> Unit,
 ) {
     val order = remember {
         listOf(
@@ -100,8 +106,9 @@ fun EncoreScrollStories(
             }
         }
     }
-    val pagerState = rememberPagerState(pageCount = { slides.size.coerceAtLeast(1) })
+    val pagerState = rememberPagerState(pageCount = { slides.size + 1 })
     val scope = rememberCoroutineScope()
+    val selectedShareSlides = remember { mutableStateListOf<YearSlide>() }
     val currentSlide = slides.getOrNull(pagerState.currentPage) ?: YearSlide.OPENER
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -113,27 +120,37 @@ fun EncoreScrollStories(
             beyondViewportPageCount = 1,
             key = { page -> slides.getOrNull(page)?.name ?: "empty" },
         ) { page ->
-            val slide = slides.getOrNull(page) ?: YearSlide.OPENER
             val distance = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-            EncoreStoryScene(
-                year = year,
-                slide = slide,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val distanceAbs = abs(distance)
-                        alpha = (1f - distanceAbs * 0.34f).coerceIn(0.56f, 1f)
-                        translationY = distance * size.height * 0.045f
-                        scaleX = 1f - distanceAbs * 0.018f
-                        scaleY = 1f - distanceAbs * 0.018f
+            if (page < slides.size) {
+                val slide = slides[page]
+                EncoreStoryScene(
+                    year = year,
+                    slide = slide,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val distanceAbs = abs(distance)
+                            alpha = (1f - distanceAbs * 0.34f).coerceIn(0.56f, 1f)
+                            translationY = distance * size.height * 0.045f
+                            scaleX = 1f - distanceAbs * 0.018f
+                            scaleY = 1f - distanceAbs * 0.018f
+                        },
+                    active = abs(distance) < 0.5f,
+                    onGetStarted = {
+                        scope.launch {
+                            pagerState.animateScrollToPage((page + 1).coerceAtMost(slides.size))
+                        }
                     },
-                active = abs(distance) < 0.5f,
-                onGetStarted = {
-                    scope.launch {
-                        pagerState.animateScrollToPage((page + 1).coerceAtMost(slides.lastIndex))
-                    }
-                },
-            )
+                )
+            } else {
+                EncoreSharePickerScene(
+                    year = year,
+                    slides = slides,
+                    selected = selectedShareSlides,
+                    modifier = Modifier.fillMaxSize(),
+                    onShareSelection = { onShareSelection(selectedShareSlides.toList()) },
+                )
+            }
         }
 
         Row(
@@ -160,7 +177,7 @@ fun EncoreScrollStories(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            slides.forEachIndexed { index, _ ->
+            (0 until slides.size + 1).forEach { index ->
                 Box(
                     Modifier
                         .width(3.dp)
@@ -175,7 +192,7 @@ fun EncoreScrollStories(
         }
 
         Text(
-            "${pagerState.currentPage + 1} / ${slides.size}",
+            "${pagerState.currentPage + 1} / ${slides.size + 1}",
             color = Color.White.copy(alpha = 0.58f),
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
@@ -185,6 +202,105 @@ fun EncoreScrollStories(
                 .navigationBarsPadding()
                 .padding(end = 18.dp, bottom = 9.dp),
         )
+    }
+}
+
+@Composable
+private fun EncoreSharePickerScene(
+    year: ReplayYear,
+    slides: List<YearSlide>,
+    selected: MutableList<YearSlide>,
+    modifier: Modifier = Modifier,
+    onShareSelection: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .background(Color(0xFF28131F))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(top = 54.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text("PODIUM AIR  •  ENCORE ’${year.year.toString().takeLast(2)}",
+                color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Text("Share your year in music.",
+                color = Color.White, fontSize = 23.sp, lineHeight = 27.sp,
+                fontWeight = FontWeight.Bold)
+            Text("Select up to 6 cards.",
+                color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+        }
+
+        LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            itemsIndexed(slides, key = { _, slide -> slide.name }) { _, slide ->
+                val isSelected = slide in selected
+                Box(
+                    Modifier
+                        .width(126.dp)
+                        .aspectRatio(9f / 16f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF33242D))
+                        .clickable {
+                            if (isSelected) selected.remove(slide)
+                            else if (selected.size < 6) selected.add(slide)
+                        },
+                ) {
+                    EncoreStoryScene(
+                        year = year,
+                        slide = slide,
+                        modifier = Modifier.fillMaxSize(),
+                        active = true,
+                    )
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(7.dp)
+                            .size(22.dp).clip(CircleShape)
+                            .background(if (isSelected) Color(0xFFB94B62) else Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelected) {
+                            Icon(Icons.Rounded.Check, contentDescription = "Selected",
+                                tint = Color.White, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                    if (isSelected) {
+                        Box(Modifier.fillMaxSize().border(2.dp, Color(0xFFD88B98), RoundedCornerShape(10.dp)))
+                    }
+                }
+            }
+        }
+
+        Column(Modifier.padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${selected.size} of 6 selected",
+                color = Color.White.copy(alpha = 0.62f), fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold)
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(if (selected.isNotEmpty()) Color(0xFFB54A60) else Color.White.copy(alpha = 0.15f))
+                    .clickable(enabled = selected.isNotEmpty(), onClick = onShareSelection)
+                    .padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.IosShare, contentDescription = null, tint = Color.White,
+                    modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("SHARE IMAGE", color = Color.White, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            }
+            Text("SHARE VIDEO",
+                color = Color.White.copy(alpha = 0.28f), fontSize = 10.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
     }
 }
 
