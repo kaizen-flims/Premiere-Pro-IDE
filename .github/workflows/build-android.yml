@@ -124,7 +124,7 @@ jobs:
           chmod +x android/gradlew
 
       - name: Validate branding patch scripts
-        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore.py
+        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore.py tools/patch_podium_encore_redesign.py
 
       - name: Install image processing dependency
         run: python3 -m pip install --disable-pip-version-check Pillow
@@ -137,6 +137,9 @@ jobs:
 
       - name: Apply Podium Encore 2026 experience
         run: python3 tools/patch_podium_encore.py android
+
+      - name: Apply Encore landing and scroll-driven Replay redesign
+        run: python3 tools/patch_podium_encore_redesign.py android
 
       - name: Verify Podium Air SVG branding assets
         run: |
@@ -168,7 +171,7 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
 
-      - name: Build Podium Air 2.1.5 with Podium Encore 2026
+      - name: Build Podium Air 2.1.6 with Podium Encore 2026
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -183,17 +186,17 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='10' versionName='2.1.5'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='11' versionName='2.1.6'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.5.apk
-          ls -lh Podium-Air-v2.1.5.apk
+          cp "$APK" Podium-Air-v2.1.6.apk
+          ls -lh Podium-Air-v2.1.6.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.5
-          path: Podium-Air-v2.1.5.apk
+          name: Podium-Air-v2.1.6
+          path: Podium-Air-v2.1.6.apk
           if-no-files-found: error
           retention-days: 14
