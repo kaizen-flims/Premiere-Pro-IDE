@@ -43,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.FastOutSlowInEasing
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.stats.RankedEntry
 import com.music.bitchord.data.stats.RankedSong
@@ -65,7 +64,6 @@ fun EncoreLandingPage(year: ReplayYear, onClose: () -> Unit, onEnterReplay: () -
     val revealPage = ((opening.value - 0.68f) / 0.32f).coerceIn(0f, 1f)
     val summary = year.data.summary
     val months = year.data.monthTops
-    val days = year.data.dayMs
 
     Column(
         modifier = Modifier
