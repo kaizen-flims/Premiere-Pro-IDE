@@ -60,8 +60,8 @@ import java.util.Locale
 
 /**
  * The Encore library page: a real listening dashboard with a highlighted
- * Replay entry, ranked shelves, monthly listening and milestones.
- * The scroll composition follows the Apple Music Replay reference recording.
+ * Encore entry, ranked shelves, monthly listening and milestones.
+ * The scroll composition follows the Apple Music Replay page structure, branded for Podium Encore.
  */
 @Composable
 fun EncoreLandingPage(
@@ -97,7 +97,7 @@ fun EncoreLandingPage(
             Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 18.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Replay", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("ENCORE", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
@@ -117,7 +117,7 @@ fun EncoreLandingPage(
         }
 
         // Month labels are data-driven. A horizontal strip gives the page the
-        // same compact time-navigation rhythm as the reference Replay page.
+        // same compact month-navigation rhythm as the reference page.
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
@@ -231,7 +231,7 @@ fun EncoreLandingPage(
         EncoreMilestones(summary.minutes)
         Spacer(Modifier.height(30.dp))
 
-        EncoreShelfTitle("Replay Your Top Songs of ${year.year}")
+        EncoreShelfTitle("Your Encore Top Songs of ${year.year}")
         EncoreYearPoster(
             year = year,
             minutes = summary.minutes,
@@ -265,11 +265,11 @@ private fun EncoreOpeningMorph(
     BoxWithConstraints(modifier) {
         val p = progress.coerceIn(0f, 1f)
         val compactWidth = maxWidth - 48.dp
-        val compactHeight = compactWidth / 1.72f
+        val compactHeight = compactWidth / (1157f / 1536f)
         val width = lerp(compactWidth, maxWidth, p)
         val height = lerp(compactHeight, maxHeight, p)
         val top = lerp(maxHeight * 0.168f, 0.dp, p)
-        val corner = lerp(28.dp, 0.dp, p)
+        val corner = lerp(22.dp, 0.dp, p)
 
         Box(
             Modifier
@@ -277,118 +277,43 @@ private fun EncoreOpeningMorph(
                 .offset(y = top)
                 .size(width = width, height = height)
                 .clip(RoundedCornerShape(corner))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFFFFA51A), Color(0xFFFF8814), Color(0xFFB85A12)),
-                    ),
-                ),
+                .background(Color(0xFFFF981B)),
         ) {
-            val artwork = year.data.summary.songs.firstOrNull()?.song?.thumbnailUrl
-            if (!artwork.isNullOrBlank()) {
-                AsyncImage(
-                    model = artwork,
-                    contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(0.48f)
-                        .align(Alignment.Center)
-                        .alpha(1f - p),
-                )
-            }
-
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.25f * (1f - p)),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.56f * (1f - p)),
-                        ),
-                    ),
-                ),
-            )
-            Box(
-                Modifier.fillMaxHeight().fillMaxWidth(0.27f)
-                    .background(Color.White.copy(alpha = 0.14f * (1f - p))),
-            )
-            Box(
-                Modifier.fillMaxHeight().fillMaxWidth(0.27f).align(Alignment.CenterEnd)
-                    .background(Color.White.copy(alpha = 0.34f * (1f - p))),
+            // This is the exact uploaded Encore ’26 artwork, not a code redraw.
+            AsyncImage(
+                model = "file:///android_asset/encore_26.webp",
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().alpha(1f - p),
             )
 
-            Text(
-                "PODIUM AIR",
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 22.dp, top = 18.dp)
-                    .alpha(1f - p),
-                color = Color.White.copy(alpha = 0.88f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp,
-            )
+            // The poster's own lettering fades away while these live labels
+            // move into the final Encore page masthead positions.
             Text(
                 "ENCORE",
-                modifier = Modifier.align(Alignment.TopStart)
-                    .offset(x = 22.dp, y = lerp(height * 0.31f, 62.dp, p)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = 22.dp, y = lerp(height * 0.31f, 22.dp, p))
+                    .alpha(p),
                 color = Color.White,
-                fontSize = lerp(32.sp, 38.sp, p),
+                fontSize = lerp(31.sp, 37.sp, p),
                 fontWeight = FontWeight.Black,
-                letterSpacing = (-1.8).sp,
+                letterSpacing = (-1.7).sp,
                 maxLines = 1,
             )
             Text(
                 "’${year.year.toString().takeLast(2)}",
-                modifier = Modifier.align(Alignment.Center).alpha(1f - p),
-                color = Color.White.copy(alpha = 0.96f),
-                fontSize = 128.sp,
-                lineHeight = 128.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-8).sp,
-            )
-            Text(
-                "’${year.year.toString().takeLast(2)}",
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 22.dp)
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = lerp(maxWidth * -0.34f, 0.dp, p), y = lerp(height * 0.35f, 22.dp, p))
                     .alpha(p),
                 color = Color.White,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-1).sp,
-            )
-            Text(
-                "YOUR YEAR IN MUSIC",
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 22.dp)
-                    .alpha(1f - p),
-                color = Color.White.copy(alpha = 0.90f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.8.sp,
-            )
-            EncoreLightTrail(Modifier.fillMaxSize().alpha(p))
-        }
-    }
-}
-
-@Composable
-private fun EncoreLightTrail(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val path = Path().apply {
-            moveTo(size.width * 0.28f, size.height * 0.37f)
-            cubicTo(
-                size.width * 0.57f, size.height * 0.38f,
-                size.width * 0.77f, size.height * 0.40f,
-                size.width * 1.03f, size.height * 0.17f,
+                fontSize = lerp(78.sp, 25.sp, p),
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-4).sp,
+                maxLines = 1,
             )
         }
-        drawPath(
-            path = path,
-            color = Color(0xFFFF3C55).copy(alpha = 0.40f),
-            style = Stroke(width = 20.dp.toPx(), cap = StrokeCap.Round),
-        )
-        drawPath(
-            path = path,
-            color = Color.White.copy(alpha = 0.82f),
-            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
-        )
     }
 }
 
@@ -684,7 +609,7 @@ private fun EncoreYearPoster(year: ReplayYear, minutes: Long, artists: List<Stri
             Modifier.fillMaxSize().padding(20.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("Replay", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+            Text("Encore", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium)
             Text("’${year.year.toString().takeLast(2)}", color = Color.White, fontSize = 88.sp,
                 lineHeight = 88.sp, fontWeight = FontWeight.Black, letterSpacing = (-5).sp)
             Text(
