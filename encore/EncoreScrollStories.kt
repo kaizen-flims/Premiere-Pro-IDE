@@ -85,7 +85,21 @@ fun EncoreScrollStories(
             YearSlide.SUMMARY,
         )
     }
-    val slides = remember(year) { order.filter { it in year.slides } }
+    val slides = remember(year) {
+        order.filter { slide ->
+            when (slide) {
+                YearSlide.OPENER, YearSlide.CLOCK, YearSlide.MINUTES,
+                YearSlide.SUMMARY, YearSlide.DISCOVERY -> true
+                YearSlide.ARTIST_REVEAL, YearSlide.TOP_ARTISTS ->
+                    year.data.summary.artists.isNotEmpty()
+                YearSlide.MONTHS -> year.data.monthSummaries.isNotEmpty()
+                YearSlide.SONG_REVEAL, YearSlide.TOP_SONGS ->
+                    year.data.summary.songs.isNotEmpty()
+                YearSlide.ALBUMS -> year.data.summary.albums.isNotEmpty()
+                else -> slide in year.slides
+            }
+        }
+    }
     val pagerState = rememberPagerState(pageCount = { slides.size.coerceAtLeast(1) })
     val scope = rememberCoroutineScope()
     val currentSlide = slides.getOrNull(pagerState.currentPage) ?: YearSlide.OPENER
