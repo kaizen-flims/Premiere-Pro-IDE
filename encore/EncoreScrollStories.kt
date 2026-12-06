@@ -73,6 +73,7 @@ fun EncoreScrollStories(
     val order = remember {
         listOf(
             YearSlide.OPENER,
+            YearSlide.CLOCK,
             YearSlide.MINUTES,
             YearSlide.ARTIST_REVEAL,
             YearSlide.TOP_ARTISTS,
@@ -80,9 +81,6 @@ fun EncoreScrollStories(
             YearSlide.SONG_REVEAL,
             YearSlide.TOP_SONGS,
             YearSlide.ALBUMS,
-            YearSlide.GENRES,
-            YearSlide.BUSIEST_DAY,
-            YearSlide.CLOCK,
             YearSlide.DISCOVERY,
             YearSlide.SUMMARY,
         )
@@ -327,21 +325,14 @@ private fun EncoreMinutesScene(year: ReplayYear) {
         Text("YOUR ${year.year}", color = Color(0xFF343238), fontSize = 12.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(formatStoryNumber(minutes), color = Color(0xFF111115),
+                fontSize = 64.sp, lineHeight = 67.sp,
+                fontWeight = FontWeight.Black, letterSpacing = (-3).sp)
+            Text("minutes of music.", color = Color(0xFF27252A),
+                fontSize = 27.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                formatStoryNumber(minutes),
-                color = Color(0xFF111115),
-                fontSize = 64.sp,
-                lineHeight = 67.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-3).sp,
-            )
-            Text("minutes of music.", color = Color(0xFF27252A), fontSize = 27.sp,
-                lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "That’s about ${formatStoryNumber(minutes / 365L)} minutes a day, all year long. ${topArtist} led the way and became your all-time favourite.",
-                color = Color(0xFF39373C),
-                fontSize = 17.sp,
-                lineHeight = 24.sp,
+                "That’s about ${formatStoryNumber(minutes / 365L)} minutes a day, all year long. $topArtist led the way and became your all-time favourite.",
+                color = Color(0xFF39373C), fontSize = 17.sp, lineHeight = 24.sp,
                 fontWeight = FontWeight.Medium,
             )
             if (genreLine.isNotBlank()) {
@@ -358,47 +349,46 @@ private fun EncoreMinutesScene(year: ReplayYear) {
 @Composable
 private fun EncoreArtistRevealScene(year: ReplayYear) {
     val artist = year.data.summary.artists.firstOrNull()
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 52.dp),
-        verticalArrangement = Arrangement.SpaceBetween) {
+    val images = listOf(
+        artist?.artworkUrl,
+        year.data.summary.songs.firstOrNull()?.song?.thumbnailUrl,
+        year.data.summary.albums.firstOrNull()?.artworkUrl,
+        year.data.summary.songs.getOrNull(1)?.song?.thumbnailUrl,
+    )
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 52.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
         Text("TOP ARTIST", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-        if (artist?.artworkUrl != null) {
-            AsyncImage(
-                model = artist.artworkUrl,
-                contentDescription = artist.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)),
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(artist?.title ?: "Your top artist", color = Color.White,
-                fontSize = 38.sp, lineHeight = 40.sp, fontWeight = FontWeight.Black,
-                letterSpacing = (-1.4).sp)
-            Text(
-                "Number one out of ${year.data.summary.distinctArtists} artists, with ${formatStoryNumber(artist?.ms ?: 0L)} minutes of listening.",
-                color = Color.White.copy(alpha = 0.84f), fontSize = 16.sp, lineHeight = 22.sp)
-        }
+        EncoreArtworkMosaic(images, Modifier.fillMaxWidth().weight(1f))
+        Text(
+            artist?.title ?: "Your top artist",
+            color = Color.White, fontSize = 38.sp, lineHeight = 40.sp,
+            fontWeight = FontWeight.Black, letterSpacing = (-1.4).sp,
+        )
     }
 }
 
 @Composable
 private fun EncoreTopArtistsScene(year: ReplayYear) {
-    val artists = year.data.summary.artists.take(5)
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 58.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text("YOUR TOP ARTISTS", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-        Text(year.year.toString(), color = Color.White, fontSize = 52.sp,
-            fontWeight = FontWeight.Black, letterSpacing = (-2).sp)
-        artists.forEachIndexed { index, artist ->
-            EncoreRankedRow(index + 1, artist.title, artist.subtitle,
-                artist.artworkUrl, "${formatStoryNumber(artist.ms)} min")
-        }
-        Spacer(Modifier.weight(1f))
-        Text("THE ARTISTS THAT DEFINED YOUR YEAR",
-            color = Color.White.copy(alpha = 0.55f), fontSize = 9.sp,
+    val summary = year.data.summary
+    val artist = summary.artists.firstOrNull()
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF461019), Color(0xFF17090D))))
+            .padding(horizontal = 26.dp, vertical = 62.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text("TOP ARTIST", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text(
+            "${artist?.title ?: "Your top artist"} rose to #1 out of ${summary.distinctArtists} artists, with ${formatStoryNumber(artist?.ms ?: 0L)} minutes of listening.",
+            color = Color.White, fontSize = 29.sp, lineHeight = 36.sp,
+            fontWeight = FontWeight.Medium, letterSpacing = (-0.7).sp,
+        )
+        Text("PODIUM ENCORE ’${year.year.toString().takeLast(2)}",
+            color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
     }
 }
@@ -444,83 +434,83 @@ private fun EncoreMonthsScene(year: ReplayYear, months: List<ReplayMonthSummary>
 @Composable
 private fun EncoreSongRevealScene(year: ReplayYear) {
     val ranked = year.data.summary.songs.firstOrNull()
-    val song = ranked?.song
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 52.dp),
-        verticalArrangement = Arrangement.SpaceBetween) {
+    val artist = year.data.summary.artists.firstOrNull()
+    val album = year.data.summary.albums.firstOrNull()
+    val images = listOf(
+        ranked?.song?.thumbnailUrl,
+        artist?.artworkUrl,
+        album?.artworkUrl,
+        year.data.summary.songs.getOrNull(1)?.song?.thumbnailUrl,
+    )
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 52.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
         Text("TOP SONG", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-        if (!song?.thumbnailUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = song?.thumbnailUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)),
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(song?.title ?: "Your most-played song", color = Color.White,
-                fontSize = 34.sp, lineHeight = 37.sp, fontWeight = FontWeight.Black,
-                letterSpacing = (-1.2).sp)
-            Text(song?.artist.orEmpty(), color = Color.White.copy(alpha = 0.78f),
-                fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "${ranked?.plays ?: 0} plays. Your most played out of ${year.data.summary.distinctSongs} songs.",
-                color = Color.White.copy(alpha = 0.82f), fontSize = 15.sp, lineHeight = 21.sp)
+        EncoreArtworkMosaic(images, Modifier.fillMaxWidth().weight(1f))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(ranked?.song?.title ?: "Your most-played song", color = Color.White,
+                fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black,
+                letterSpacing = (-0.9).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(ranked?.song?.artist.orEmpty(), color = Color.White.copy(alpha = 0.7f),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
 private fun EncoreTopSongsScene(year: ReplayYear) {
-    val songs = year.data.summary.songs.take(5)
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 58.dp),
-        verticalArrangement = Arrangement.spacedBy(17.dp)) {
-        Text("YOUR TOP SONGS", color = Color.White.copy(alpha = 0.74f), fontSize = 11.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
-        Text("On repeat.", color = Color.White, fontSize = 42.sp,
-            fontWeight = FontWeight.Black, letterSpacing = (-1.4).sp)
-        songs.forEachIndexed { index, ranked ->
-            EncoreRankedRow(index + 1, ranked.song.title, ranked.song.artist,
-                ranked.song.thumbnailUrl, "${ranked.plays} plays")
-        }
-        Spacer(Modifier.weight(1f))
-        Text("${year.data.summary.distinctSongs} SONGS PLAYED THIS YEAR",
-            color = Color.White.copy(alpha = 0.52f), fontSize = 9.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+    val summary = year.data.summary
+    val top = summary.songs.firstOrNull()
+    val month = top?.let { ranked ->
+        year.data.monthSummaries.maxByOrNull { entry ->
+            entry.summary.songs.firstOrNull { it.song.videoId == ranked.song.videoId }?.plays ?: 0
+        }?.takeIf { entry ->
+            (entry.summary.songs.firstOrNull { it.song.videoId == ranked.song.videoId }?.plays ?: 0) > 0
+        }?.month?.month?.getDisplayName(DateTextStyle.FULL, Locale.getDefault())
+    }
+    val monthLine = month?.let { "It was the sound of your $it." }.orEmpty()
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF712B9D), Color(0xFF301344))))
+            .padding(horizontal = 26.dp, vertical = 62.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text("TOP SONG", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text(
+            "“${top?.song?.title ?: "Your top song"}” had ${top?.plays ?: 0} plays, making it your most played out of ${summary.distinctSongs} songs. $monthLine",
+            color = Color.White, fontSize = 27.sp, lineHeight = 35.sp,
+            fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp,
+        )
+        Text("PODIUM ENCORE ’${year.year.toString().takeLast(2)}",
+            color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
     }
 }
 
 @Composable
 private fun EncoreAlbumsScene(year: ReplayYear) {
-    val albums = year.data.summary.albums.take(5)
-    val best = albums.firstOrNull()
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 52.dp),
-        verticalArrangement = Arrangement.SpaceBetween) {
+    val summary = year.data.summary
+    val album = summary.albums.firstOrNull()
+    val song = summary.songs.firstOrNull()?.song
+    val images = listOf(album?.artworkUrl, song?.thumbnailUrl,
+        summary.songs.getOrNull(1)?.song?.thumbnailUrl, summary.albums.getOrNull(1)?.artworkUrl)
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF51251E), Color(0xFF1B0D0A))))
+            .padding(horizontal = 22.dp, vertical = 52.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
         Text("TOP ALBUM", color = Color.White.copy(alpha = 0.72f), fontSize = 11.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-        if (!best?.artworkUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = best?.artworkUrl,
-                contentDescription = best?.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth(0.82f).align(Alignment.CenterHorizontally)
-                    .aspectRatio(1f).clip(RoundedCornerShape(12.dp)),
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text(best?.title ?: "Your top album", color = Color.White,
-                fontSize = 29.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black,
-                letterSpacing = (-0.7).sp)
-            Text(best?.subtitle.orEmpty(), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
-            Text("Your most-played album of ${year.year}.",
-                color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
-            albums.drop(1).take(3).forEachIndexed { index, album ->
-                Text("${index + 2}. ${album.title}", color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        EncoreArtworkMosaic(images, Modifier.fillMaxWidth().weight(1f))
+        Text(
+            "${album?.title ?: "Your top album"} by ${album?.subtitle ?: "your favourite artist"} claimed the top spot out of ${summary.distinctAlbums} albums, at ${formatStoryNumber(album?.ms ?: 0L)} minutes. ${song?.title?.let { "You played “$it” on loop." }.orEmpty()}",
+            color = Color.White, fontSize = 20.sp, lineHeight = 27.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -576,88 +566,122 @@ private fun EncoreBusiestDayScene(year: ReplayYear) {
 
 @Composable
 private fun EncoreClockScene(year: ReplayYear) {
-    val personality = year.personality?.name
-        ?.lowercase(Locale.getDefault())
-        ?.replace('_', ' ')
-        ?.replaceFirstChar { it.titlecase(Locale.getDefault()) }
-        ?: "All day listener"
-    val peakHour = year.data.summary.peakHour
-    val time = peakHour?.let {
-        when {
-            it == 0 -> "12 AM"
-            it < 12 -> "$it AM"
-            it == 12 -> "12 PM"
-            else -> "${it - 12} PM"
+    val images = listOf(
+        year.data.summary.artists.firstOrNull()?.artworkUrl,
+        year.data.summary.songs.firstOrNull()?.song?.thumbnailUrl,
+        year.data.summary.albums.firstOrNull()?.artworkUrl,
+        year.data.summary.songs.getOrNull(1)?.song?.thumbnailUrl,
+    )
+    Box(Modifier.fillMaxSize().background(Color(0xFF08080A))) {
+        EncoreArtworkMosaic(images, Modifier.fillMaxSize().alpha(0.58f))
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 68.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("PODIUM AIR  •  ENCORE", color = Color.White.copy(alpha = 0.75f),
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            Text(
+                year.year.toString(),
+                color = Color.White,
+                fontSize = 104.sp,
+                lineHeight = 108.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-7).sp,
+            )
+            Text("YOUR YEAR IN MUSIC", color = Color.White.copy(alpha = 0.78f),
+                fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
         }
-    } ?: "All day"
-    Column(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF17243D), Color(0xFF11131C), Color(0xFF33213E))),
-        ).padding(horizontal = 26.dp, vertical = 62.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text("WHEN YOU LISTEN", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(personality, color = Color.White, fontSize = 39.sp, lineHeight = 42.sp,
-                fontWeight = FontWeight.Black, letterSpacing = (-1.1).sp)
-            Text("Your listening peaked around $time.",
-                color = Color.White.copy(alpha = 0.78f), fontSize = 17.sp, lineHeight = 23.sp)
-        }
-        Text("ENCORE ’${year.year.toString().takeLast(2)}",
-            color = Color.White.copy(alpha = 0.62f), fontSize = 10.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
     }
 }
 
 @Composable
 private fun EncoreDiscoveryScene(year: ReplayYear) {
-    val song = year.clips[YearSlide.DISCOVERY]
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 56.dp),
-        verticalArrangement = Arrangement.SpaceBetween) {
-        Text("A NEW FAVOURITE IN THE MIX", color = Color.White.copy(alpha = 0.72f),
+    val summary = year.data.summary
+    val images = buildList {
+        add(summary.artists.firstOrNull()?.artworkUrl)
+        summary.songs.take(5).forEach { add(it.song.thumbnailUrl) }
+        summary.albums.take(2).forEach { add(it.artworkUrl) }
+    }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 52.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text("THE YEAR, IN YOUR OWN FRAME", color = Color.White.copy(alpha = 0.8f),
             fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-        if (song?.thumbnailUrl != null) {
-            AsyncImage(model = song.thumbnailUrl, contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)))
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(song?.title ?: "More music, more memories",
-                color = Color.White, fontSize = 31.sp, lineHeight = 34.sp,
-                fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp)
-            Text(song?.artist.orEmpty(), color = Color.White.copy(alpha = 0.72f), fontSize = 15.sp)
-        }
+        EncoreArtworkMosaic(images, Modifier.fillMaxWidth().weight(1f))
+        Text("Every play made a memory.", color = Color.White, fontSize = 28.sp,
+            lineHeight = 32.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp)
     }
 }
 
 @Composable
 private fun EncoreSummaryScene(year: ReplayYear) {
-    val artist = year.data.summary.artists.firstOrNull()
-    val album = year.data.summary.albums.firstOrNull()
-    val song = year.data.summary.songs.firstOrNull()?.song
-    Column(
+    val summary = year.data.summary
+    val artist = summary.artists.firstOrNull()
+    val album = summary.albums.firstOrNull()
+    val song = summary.songs.firstOrNull()?.song
+    val images = listOf(artist?.artworkUrl, album?.artworkUrl, song?.thumbnailUrl,
+        summary.songs.getOrNull(1)?.song?.thumbnailUrl)
+    Box(
         Modifier.fillMaxSize()
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFFB3444B), Color(0xFF742936), Color(0xFF2A1119))),
-            )
-            .padding(horizontal = 22.dp, vertical = 54.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .background(Brush.verticalGradient(listOf(Color(0xFF9C3E47), Color(0xFF54202D), Color(0xFF160C15)))),
     ) {
-        Text("YOUR ${year.year}", color = Color.White, fontSize = 11.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-        Text("This was your Encore.", color = Color.White, fontSize = 32.sp,
-            lineHeight = 35.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.9).sp)
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            EncoreSummaryRow("TOP ARTIST", artist?.title, artist?.artworkUrl)
-            EncoreSummaryRow("TOP ALBUM", album?.title, album?.artworkUrl)
-            EncoreSummaryRow("TOP SONG", song?.title, song?.thumbnailUrl)
+        EncoreArtworkMosaic(images, Modifier.fillMaxSize().alpha(0.34f))
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 54.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("YOUR ${year.year}", color = Color.White, fontSize = 10.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            Text(
+                "${year.year}\n${year.year}\n${year.year}",
+                color = Color.White.copy(alpha = 0.11f), fontSize = 74.sp,
+                lineHeight = 70.sp, fontWeight = FontWeight.Black, letterSpacing = (-4).sp,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Text("Your ${year.year}", color = Color.White, fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold)
+                EncoreSummaryRow("TOP ARTIST", artist?.title, artist?.artworkUrl)
+                EncoreSummaryRow("TOP ALBUM", album?.title, album?.artworkUrl)
+                EncoreSummaryRow("TOP SONG", song?.title, song?.thumbnailUrl)
+            }
+            Text("PODIUM AIR  •  ENCORE ’${year.year.toString().takeLast(2)}",
+                color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         }
-        Text("PODIUM AIR  •  ENCORE ’${year.year.toString().takeLast(2)}",
-            color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+    }
+}
+
+@Composable
+private fun EncoreArtworkMosaic(images: List<String?>, modifier: Modifier = Modifier) {
+    val tiles = images.filterNotNull().filter { it.isNotBlank() }.take(4)
+    val fallback = Color(0xFF211F23)
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(18.dp)),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (index in 0..1) {
+                val url = tiles.getOrNull(index)
+                Box(Modifier.weight(1f).fillMaxHeight().background(fallback)) {
+                    if (url != null) {
+                        AsyncImage(model = url, contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (index in 2..3) {
+                val url = tiles.getOrNull(index)
+                Box(Modifier.weight(1f).fillMaxHeight().background(fallback)) {
+                    if (url != null) {
+                        AsyncImage(model = url, contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
     }
 }
 
