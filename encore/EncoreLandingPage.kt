@@ -3,31 +3,31 @@ package com.music.bitchord.ui.replay.year
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,14 +39,22 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.lerp
+import androidx.compose.animation.core.FastOutSlowInEasing
+import coil3.compose.AsyncImage
+import com.music.bitchord.data.stats.RankedEntry
+import com.music.bitchord.data.stats.RankedSong
+import java.time.format.TextStyle as DateTextStyle
+import java.util.Locale
 
+/**
+ * The Encore library page: a real listening dashboard with a highlighted
+ * Replay entry, ranked shelves, monthly listening and milestones.
+ * The scroll composition follows the Apple Music Replay reference recording.
+ */
 @Composable
 fun EncoreLandingPage(year: ReplayYear, onClose: () -> Unit, onEnterReplay: () -> Unit) {
     val opening = remember(year.year) { Animatable(0f) }
@@ -55,184 +63,381 @@ fun EncoreLandingPage(year: ReplayYear, onClose: () -> Unit, onEnterReplay: () -
         opening.animateTo(1f, tween(1_180, easing = FastOutSlowInEasing))
     }
     val revealPage = ((opening.value - 0.68f) / 0.32f).coerceIn(0f, 1f)
+    val summary = year.data.summary
+    val months = year.data.monthTops
+    val days = year.data.dayMs
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF080808))) {
-        Column(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-                .verticalScroll(rememberScrollState()).alpha(revealPage),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF09090B))
+            .alpha(revealPage)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 18.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Text("Replay", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("PODIUM AIR", color = Color.White.copy(alpha = 0.62f), fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = 2.2.sp)
-                    Text("ENCORE", color = Color.White, fontSize = 21.sp,
-                        fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(year.year.toString(), color = Color.White.copy(alpha = 0.76f),
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.size(16.dp))
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
-                        .clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close Encore", tint = Color.White)
-                }
+                Text(year.year.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-
-            Column(
-                Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.09f))
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
             ) {
-                Text("YOUR YEAR IN MUSIC", color = Color(0xFFFFA52B), fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp)
-                Text("A year worth\nplaying again.", color = Color.White, fontSize = 42.sp,
-                    lineHeight = 44.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.8).sp)
-                Text("The artists, songs and moments that made ${year.year} yours.",
-                    color = Color.White.copy(alpha = 0.64f), fontSize = 15.sp, lineHeight = 22.sp)
+                Icon(Icons.Rounded.Close, contentDescription = "Close Encore", tint = Color.White, modifier = Modifier.size(19.dp))
             }
+        }
 
-            EncoreReplayEntryCard(year = year, onClick = onEnterReplay)
-
-            Column(
-                Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("MADE OF YOUR LISTENING", color = Color.White.copy(alpha = 0.48f),
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text("Every play left a trace.", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        // Month labels are data-driven. A horizontal strip gives the page the
+        // same compact time-navigation rhythm as the reference Replay page.
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            itemsIndexed(months, key = { _, entry -> entry.month.toString() }) { index, entry ->
+                val selected = index == months.lastIndex
                 Text(
-                    "Take the full journey through your most-played artists, songs, albums, genres and the little patterns hidden in your year.",
-                    color = Color.White.copy(alpha = 0.62f), fontSize = 14.sp, lineHeight = 21.sp,
+                    entry.month.month.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()),
+                    color = if (selected) Color.White else Color.White.copy(alpha = 0.43f),
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
+            }
+        }
+
+        EncoreHighlightCard(year = year, onClick = onEnterReplay)
+
+        if (summary.artists.isNotEmpty()) {
+            EncoreShelfTitle("Your Top Artists of ${year.year}")
+            LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(summary.artists.take(10), key = { index, item -> "${index}-${item.title}" }) { index, artist ->
+                    EncoreArtistCard(index + 1, artist)
+                }
             }
             Spacer(Modifier.height(26.dp))
         }
 
-        if (opening.value < 0.999f) {
-            EncoreOpeningMorph(year, opening.value, Modifier.fillMaxSize())
+        if (summary.songs.isNotEmpty()) {
+            EncoreShelfTitle("Your Top Songs of ${year.year}")
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                EncoreSongColumn(summary.songs.take(5), 1, Modifier.weight(1f))
+                EncoreSongColumn(summary.songs.drop(5).take(5), 6, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(28.dp))
         }
+
+        if (summary.albums.isNotEmpty()) {
+            EncoreShelfTitle("Your Top Albums of ${year.year}")
+            LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(summary.albums.take(10), key = { index, item -> "${index}-${item.title}" }) { index, album ->
+                    EncoreAlbumCard(index + 1, album)
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+
+        if (summary.genres.isNotEmpty()) {
+            EncoreShelfTitle("Your Top Genres of ${year.year}")
+            EncoreGenrePanel(summary.genres.take(5))
+            Spacer(Modifier.height(28.dp))
+        }
+
+        if (months.isNotEmpty()) {
+            EncoreShelfTitle("Your Top Songs by Month")
+            LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(months, key = { _, entry -> entry.month.toString() }) { _, entry ->
+                    EncoreMonthCard(entry)
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+
+        EncoreShelfTitle("Your Milestones")
+        EncoreMilestones(summary.minutes)
+        Spacer(Modifier.height(30.dp))
+
+        EncoreYearPoster(year = year, minutes = summary.minutes, artist = summary.artists.firstOrNull()?.title)
+        Spacer(Modifier.height(34.dp))
+        Text(
+            "Your year in music, collected in Encore.",
+            color = Color.White.copy(alpha = 0.35f),
+            fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 30.dp),
+        )
     }
 }
 
 @Composable
-private fun EncoreReplayEntryCard(year: ReplayYear, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(28.dp)
+private fun EncoreHighlightCard(year: ReplayYear, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(238.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp).height(188.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xFFFFB12B), Color(0xFFFF8615), Color(0xFFDB4B27), Color(0xFF8E2D32)),
+                    listOf(Color(0xFFFFB12B), Color(0xFFFF901A), Color(0xFFE85A32), Color(0xFF8E283D)),
                 ),
             )
             .clickable(onClick = onClick),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val path = Path().apply {
-                moveTo(size.width * 0.34f, size.height * 0.80f)
-                cubicTo(size.width * 0.68f, size.height * 0.98f, size.width * 0.76f, size.height * 0.56f,
-                    size.width * 1.04f, size.height * 0.15f)
-            }
-            drawPath(path, Brush.horizontalGradient(listOf(Color(0xFFFF482E), Color.White.copy(alpha = 0.92f), Color(0xFFFF3D57))),
-                style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round))
-        }
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("PODIUM ENCORE", color = Color.White.copy(alpha = 0.84f), fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Spacer(Modifier.weight(1f))
-                Text(year.year.toString(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("REPLAY YOUR YEAR\nIN MUSIC", color = Color.White, fontSize = 28.sp,
-                    lineHeight = 30.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp)
-                Text("THE FULL ENCORE EXPERIENCE", color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
-            }
+        EncoreSwoosh(Modifier.fillMaxSize())
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                "Replay your year in music.",
+                color = Color.White,
+                fontSize = 24.sp,
+                lineHeight = 27.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+                modifier = Modifier.width(235.dp),
+            )
             Row(
-                Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.20f))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.23f))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                    .padding(horizontal = 13.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("PLAY YOUR REPLAY", color = Color.White, fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Spacer(Modifier.size(8.dp))
-                Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = Color.White)
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("Highlight Reel", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
+        Text(
+            year.year.toString(),
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
+        )
     }
 }
 
 @Composable
-private fun EncoreOpeningMorph(year: ReplayYear, progress: Float, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier) {
-        val p = progress.coerceIn(0f, 1f)
-        val compactWidth = maxWidth - 48.dp
-        val compactHeight = compactWidth / 1.72f
-        val width = lerp(compactWidth, maxWidth, p)
-        val height = lerp(compactHeight, maxHeight, p)
-        val top = lerp(maxHeight * 0.168f, 0.dp, p)
-        val corner = lerp(28.dp, 0.dp, p)
+private fun EncoreSwoosh(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.32f, size.height * 0.74f)
+            cubicTo(size.width * 0.57f, size.height * 0.78f, size.width * 0.83f, size.height * 0.63f, size.width * 1.04f, size.height * 0.08f)
+        }
+        drawPath(path, Color(0xFFFF3A57).copy(alpha = 0.52f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 17.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawPath(path, Color.White.copy(alpha = 0.85f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}
 
+@Composable
+private fun EncoreShelfTitle(title: String) {
+    Text(
+        title,
+        color = Color.White,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 11.dp),
+    )
+}
+
+@Composable
+private fun EncoreArtistCard(rank: Int, artist: RankedEntry) {
+    Column(Modifier.width(142.dp)) {
         Box(
-            Modifier.align(Alignment.TopCenter).offset(y = top).size(width = width, height = height)
-                .clip(RoundedCornerShape(corner))
-                .background(Brush.verticalGradient(listOf(Color(0xFFFFA51A), Color(0xFFFF8814), Color(0xFFB85A12)))),
+            Modifier.fillMaxWidth().aspectRatio(0.92f).clip(RoundedCornerShape(13.dp))
+                .background(Color(0xFF202026)),
         ) {
-            val artwork = year.data.summary.songs.firstOrNull()?.song?.thumbnailUrl
-            if (artwork != null) {
-                coil3.compose.AsyncImage(
-                    model = artwork, contentDescription = null,
+            if (!artist.artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artist.artworkUrl,
+                    contentDescription = artist.title,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(1f - p),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-            Box(Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.28f * (1f - p)), Color.Transparent,
-                        Color.Black.copy(alpha = 0.58f * (1f - p))),
-                ),
-            ))
-            Box(Modifier.fillMaxHeight().fillMaxWidth(0.27f)
-                .background(Color.White.copy(alpha = 0.14f * (1f - p))))
-            Box(Modifier.fillMaxHeight().fillMaxWidth(0.27f).align(Alignment.CenterEnd)
-                .background(Color.White.copy(alpha = 0.32f * (1f - p))))
+            Box(
+                Modifier.align(Alignment.TopStart).padding(9.dp)
+                    .clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.56f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            ) {
+                Text(rank.toString(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Text(artist.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Text("${formatEncoreMinutes(artist.ms)} minutes", color = Color.White.copy(alpha = 0.52f),
+            fontSize = 11.sp, maxLines = 1)
+    }
+}
 
-            Text("PODIUM AIR", Modifier.align(Alignment.TopStart).padding(start = 22.dp, top = 18.dp).alpha(1f - p),
-                color = Color.White.copy(alpha = 0.88f), fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp)
-            Text("ENCORE", Modifier.align(Alignment.TopStart).offset(x = 22.dp, y = lerp(height * 0.31f, 62.dp, p)),
-                color = Color.White, fontSize = lerp(32.sp, 38.sp, p), fontWeight = FontWeight.Black,
-                letterSpacing = (-1.8).sp)
-            Text("’26", Modifier.align(Alignment.Center).alpha(1f - p), color = Color.White.copy(alpha = 0.95f),
-                fontSize = 128.sp, lineHeight = 128.sp, fontWeight = FontWeight.Black, letterSpacing = (-8).sp)
-            Text("’${year.year.toString().takeLast(2)}",
-                Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 22.dp).alpha(p),
-                color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-            Text("YOUR YEAR IN MUSIC",
-                Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 22.dp).alpha(1f - p),
-                color = Color.White.copy(alpha = 0.90f), fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp)
-            EncoreLightTrail(Modifier.fillMaxSize().alpha(p))
+@Composable
+private fun EncoreAlbumCard(rank: Int, album: RankedEntry) {
+    Column(Modifier.width(132.dp)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF202026)),
+        ) {
+            if (!album.artworkUrl.isNullOrBlank()) {
+                AsyncImage(model = album.artworkUrl, contentDescription = album.title,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Box(
+                Modifier.align(Alignment.TopStart).padding(7.dp)
+                    .clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.52f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) { Text(rank.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        }
+        Text(album.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        Text(album.subtitle.orEmpty(), color = Color.White.copy(alpha = 0.48f),
+            fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun EncoreSongColumn(songs: List<RankedSong>, firstRank: Int, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        songs.forEachIndexed { index, ranked ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text((firstRank + index).toString(), color = Color.White.copy(alpha = 0.48f),
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(17.dp))
+                AsyncImage(
+                    model = ranked.song.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(39.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF25252A)),
+                )
+                Spacer(Modifier.width(7.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(ranked.song.title, color = Color.White, fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ranked.song.artist, color = Color.White.copy(alpha = 0.48f),
+                        fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun EncoreLightTrail(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val path = Path().apply {
-            moveTo(size.width * 0.28f, size.height * 0.37f)
-            cubicTo(size.width * 0.57f, size.height * 0.38f, size.width * 0.77f, size.height * 0.40f,
-                size.width * 1.03f, size.height * 0.17f)
+private fun EncoreGenrePanel(genres: List<RankedEntry>) {
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF613A22), Color(0xFF24202A), Color(0xFF15151A))))
+            .padding(18.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            genres.forEachIndexed { index, genre ->
+                Text(
+                    genre.title,
+                    color = Color.White.copy(alpha = 1f - index * 0.11f),
+                    fontSize = if (index == 0) 23.sp else 18.sp,
+                    fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
         }
-        drawPath(path, color = Color(0xFFFF3C55).copy(alpha = 0.40f),
-            style = Stroke(width = 20.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(path, color = Color.White.copy(alpha = 0.78f),
-            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
     }
 }
+
+@Composable
+private fun EncoreMonthCard(entry: com.music.bitchord.data.stats.ReplayMonthTop) {
+    Column(Modifier.width(144.dp)) {
+        Text(
+            entry.month.month.getDisplayName(DateTextStyle.FULL, Locale.getDefault()),
+            color = Color.White.copy(alpha = 0.66f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 7.dp),
+        )
+        AsyncImage(
+            model = entry.song.song.thumbnailUrl,
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF202026)),
+        )
+        Text(entry.song.song.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        Text(entry.song.song.artist, color = Color.White.copy(alpha = 0.48f), fontSize = 10.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun EncoreMilestones(minutes: Long) {
+    val thresholds = listOf(500L, 1_000L, 2_500L, 5_000L, 7_500L, 10_000L).filter { it <= minutes }.takeLast(5)
+    if (thresholds.isEmpty()) {
+        Text("Your listening story is just getting started.", color = Color.White.copy(alpha = 0.56f),
+            fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp))
+    } else {
+        LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            itemsIndexed(thresholds) { _, value ->
+                Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(92.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFF193C79), Color(0xFF51318A), Color(0xFF102E62))))
+                            .border(2.dp, Color(0xFF80A4FF).copy(alpha = 0.64f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(formatEncoreNumber(value), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    }
+                    Text("Minutes listened", color = Color.White, fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                    Text("Milestone reached", color = Color.White.copy(alpha = 0.45f), fontSize = 9.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EncoreYearPoster(year: ReplayYear, minutes: Long, artist: String?) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(204.dp).clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFFFFB027), Color(0xFFFF7A23), Color(0xFFE44146), Color(0xFF9A2758)))),
+    ) {
+        EncoreSwoosh(Modifier.fillMaxSize())
+        Column(
+            Modifier.fillMaxSize().padding(20.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Replay", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+            Text("’${year.year.toString().takeLast(2)}", color = Color.White, fontSize = 88.sp,
+                lineHeight = 88.sp, fontWeight = FontWeight.Black, letterSpacing = (-5).sp)
+            Text(
+                listOfNotNull(artist, "${formatEncoreMinutes(minutes)} minutes listened").joinToString(" · "),
+                color = Color.White.copy(alpha = 0.80f), fontSize = 10.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun formatEncoreMinutes(value: Long): String = "%,d".format(Locale.getDefault(), value)
+private fun formatEncoreNumber(value: Long): String =
+    if (value >= 1_000L) "%.1fk".format(Locale.getDefault(), value / 1_000f).replace(".0k", "k")
+    else value.toString()
