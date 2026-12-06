@@ -73,7 +73,6 @@ import kotlin.math.abs
 fun EncoreScrollStories(
     year: ReplayYear,
     onClose: () -> Unit,
-    onShare: (YearSlide) -> Unit,
     onShareSelection: (List<YearSlide>) -> Unit,
 ) {
     val order = remember {
@@ -109,7 +108,6 @@ fun EncoreScrollStories(
     val pagerState = rememberPagerState(pageCount = { slides.size + 1 })
     val scope = rememberCoroutineScope()
     val selectedShareSlides = remember { mutableStateListOf<YearSlide>() }
-    val currentSlide = slides.getOrNull(pagerState.currentPage) ?: YearSlide.OPENER
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(
@@ -163,11 +161,6 @@ fun EncoreScrollStories(
         ) {
             StoryControl(Icons.Rounded.Close, "Close Encore", onClose)
             Spacer(Modifier.weight(1f))
-            if (pagerState.currentPage < slides.size) {
-                StoryControl(Icons.Rounded.IosShare, "Share this Encore card") {
-                    onShare(currentSlide)
-                }
-            }
         }
 
         // Slim right-edge markers communicate the number of individual scenes,
