@@ -3,19 +3,23 @@ package com.music.bitchord.ui.replay.year
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -39,10 +43,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.lerp
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.stats.RankedEntry
 import com.music.bitchord.data.stats.RankedSong
@@ -76,13 +84,15 @@ fun EncoreLandingPage(
     val months = year.data.monthTops
     val monthly = year.data.monthSummaries
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF09090B))
-            .alpha(revealPage)
-            .verticalScroll(rememberScrollState()),
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF09090B)),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(revealPage)
+                .verticalScroll(rememberScrollState()),
+        ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 18.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -233,6 +243,151 @@ fun EncoreLandingPage(
             color = Color.White.copy(alpha = 0.35f),
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 30.dp),
+        )
+        }
+
+        if (opening.value < 0.999f) {
+            EncoreOpeningMorph(
+                year = year,
+                progress = opening.value,
+                modifier = Modifier.fillMaxSize().alpha(1f - revealPage),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EncoreOpeningMorph(
+    year: ReplayYear,
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier) {
+        val p = progress.coerceIn(0f, 1f)
+        val compactWidth = maxWidth - 48.dp
+        val compactHeight = compactWidth / 1.72f
+        val width = lerp(compactWidth, maxWidth, p)
+        val height = lerp(compactHeight, maxHeight, p)
+        val top = lerp(maxHeight * 0.168f, 0.dp, p)
+        val corner = lerp(28.dp, 0.dp, p)
+
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = top)
+                .size(width = width, height = height)
+                .clip(RoundedCornerShape(corner))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFFFFA51A), Color(0xFFFF8814), Color(0xFFB85A12)),
+                    ),
+                ),
+        ) {
+            val artwork = year.data.summary.songs.firstOrNull()?.song?.thumbnailUrl
+            if (!artwork.isNullOrBlank()) {
+                AsyncImage(
+                    model = artwork,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.48f)
+                        .align(Alignment.Center)
+                        .alpha(1f - p),
+                )
+            }
+
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.25f * (1f - p)),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.56f * (1f - p)),
+                        ),
+                    ),
+                ),
+            )
+            Box(
+                Modifier.fillMaxHeight().fillMaxWidth(0.27f)
+                    .background(Color.White.copy(alpha = 0.14f * (1f - p))),
+            )
+            Box(
+                Modifier.fillMaxHeight().fillMaxWidth(0.27f).align(Alignment.CenterEnd)
+                    .background(Color.White.copy(alpha = 0.34f * (1f - p))),
+            )
+
+            Text(
+                "PODIUM AIR",
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 22.dp, top = 18.dp)
+                    .alpha(1f - p),
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+            )
+            Text(
+                "ENCORE",
+                modifier = Modifier.align(Alignment.TopStart)
+                    .offset(x = 22.dp, y = lerp(height * 0.31f, 62.dp, p)),
+                color = Color.White,
+                fontSize = lerp(32.sp, 38.sp, p),
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-1.8).sp,
+                maxLines = 1,
+            )
+            Text(
+                "’${year.year.toString().takeLast(2)}",
+                modifier = Modifier.align(Alignment.Center).alpha(1f - p),
+                color = Color.White.copy(alpha = 0.96f),
+                fontSize = 128.sp,
+                lineHeight = 128.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-8).sp,
+            )
+            Text(
+                "’${year.year.toString().takeLast(2)}",
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 22.dp)
+                    .alpha(p),
+                color = Color.White,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-1).sp,
+            )
+            Text(
+                "YOUR YEAR IN MUSIC",
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 22.dp, bottom = 22.dp)
+                    .alpha(1f - p),
+                color = Color.White.copy(alpha = 0.90f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.8.sp,
+            )
+            EncoreLightTrail(Modifier.fillMaxSize().alpha(p))
+        }
+    }
+}
+
+@Composable
+private fun EncoreLightTrail(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val path = Path().apply {
+            moveTo(size.width * 0.28f, size.height * 0.37f)
+            cubicTo(
+                size.width * 0.57f, size.height * 0.38f,
+                size.width * 0.77f, size.height * 0.40f,
+                size.width * 1.03f, size.height * 0.17f,
+            )
+        }
+        drawPath(
+            path = path,
+            color = Color(0xFFFF3C55).copy(alpha = 0.40f),
+            style = Stroke(width = 20.dp.toPx(), cap = StrokeCap.Round),
+        )
+        drawPath(
+            path = path,
+            color = Color.White.copy(alpha = 0.82f),
+            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
         )
     }
 }
