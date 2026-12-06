@@ -22,11 +22,13 @@ import androidx.compose.runtime.setValue
 @Composable
 fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
     var replayOpen by rememberSaveable { mutableStateOf(false) }
+    var landingTransitionPlayed by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf<YearSlide?>(null) }
 
     LaunchedEffect(open) {
         if (!open) {
             replayOpen = false
+            landingTransitionPlayed = false
             sharing = null
         }
     }
@@ -57,7 +59,11 @@ fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
                 EncoreLandingPage(
                     year = year,
                     onClose = onClose,
-                    onEnterReplay = { replayOpen = true },
+                    playOpeningTransition = !landingTransitionPlayed,
+                    onEnterReplay = {
+                        landingTransitionPlayed = true
+                        replayOpen = true
+                    },
                 )
             }
         }
