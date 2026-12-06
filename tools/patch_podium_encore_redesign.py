@@ -72,6 +72,7 @@ files = {
     "encore/EncoreLandingPage.kt": "app/src/main/java/com/music/bitchord/ui/replay/year/EncoreLandingPage.kt",
     "encore/EncoreScrollStories.kt": "app/src/main/java/com/music/bitchord/ui/replay/year/EncoreScrollStories.kt",
     "encore/ReplayYearHost.kt": "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearHost.kt",
+    "encore/EncoreShareSelectionSheet.kt": "app/src/main/java/com/music/bitchord/ui/replay/year/EncoreShareSelectionSheet.kt",
 }
 for source, target in files.items():
     src = root / source
@@ -99,6 +100,7 @@ host = (project / files["encore/ReplayYearHost.kt"]).read_text(encoding="utf-8")
 stories = (project / files["encore/EncoreScrollStories.kt"]).read_text(encoding="utf-8")
 card = (project / files["encore/EncoreHomeCard.kt"]).read_text(encoding="utf-8")
 assert "EncoreLandingPage(" in host and "EncoreScrollStories(" in host
+assert (project / files["encore/EncoreShareSelectionSheet.kt"]).is_file()
 assert "VerticalPager(" in stories and "rememberPagerState" in stories
 assert "LazyColumn" not in stories and ".verticalScroll(" not in stories
 assert "detectTapGestures" not in stories and "detectHorizontalDragGestures" not in stories
