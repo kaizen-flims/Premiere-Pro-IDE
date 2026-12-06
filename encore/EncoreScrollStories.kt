@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -61,7 +63,7 @@ fun EncoreScrollStories(year: ReplayYear, onClose: () -> Unit, onShare: (YearSli
     }
     val currentSlide = slides.getOrNull(currentIndex) ?: YearSlide.OPENER
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF070708))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF070708)).statusBarsPadding().navigationBarsPadding()) {
         val pageHeight = maxHeight
         LazyColumn(
             state = listState,
