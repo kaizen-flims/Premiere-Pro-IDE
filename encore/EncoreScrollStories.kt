@@ -520,7 +520,7 @@ private fun EncoreTopArtistsScene(year: ReplayYear) {
 
 @Composable
 private fun EncoreMonthsScene(year: ReplayYear, months: List<ReplayMonthSummary>) {
-    val rows = months.take(8)
+    val rows = months.take(12)
     Column(
         Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 54.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
