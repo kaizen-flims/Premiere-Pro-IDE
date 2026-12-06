@@ -171,7 +171,7 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
 
-      - name: Build Podium Air 2.1.6 with Podium Encore 2026
+      - name: Build Podium Air 2.1.7 with Podium Encore 2026
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -186,17 +186,17 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='11' versionName='2.1.6'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='12' versionName='2.1.7'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.6.apk
-          ls -lh Podium-Air-v2.1.6.apk
+          cp "$APK" Podium-Air-v2.1.7.apk
+          ls -lh Podium-Air-v2.1.7.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.6
-          path: Podium-Air-v2.1.6.apk
+          name: Podium-Air-v2.1.7
+          path: Podium-Air-v2.1.7.apk
           if-no-files-found: error
           retention-days: 14
