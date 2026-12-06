@@ -163,8 +163,10 @@ fun EncoreScrollStories(
         ) {
             StoryControl(Icons.Rounded.Close, "Close Encore", onClose)
             Spacer(Modifier.weight(1f))
-            StoryControl(Icons.Rounded.IosShare, "Share this Encore card") {
-                onShare(currentSlide)
+            if (pagerState.currentPage < slides.size) {
+                StoryControl(Icons.Rounded.IosShare, "Share this Encore card") {
+                    onShare(currentSlide)
+                }
             }
         }
 
