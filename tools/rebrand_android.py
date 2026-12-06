@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Podium Air 2.1.5 branding overlay to the pinned Android source."""
+"""Apply the Podium Air 2.1.6 branding overlay to the pinned Android source."""
 from pathlib import Path
 import re
 import shutil
@@ -31,8 +31,8 @@ include(":shared", ":sharedUi", ":app")
 root_gradle = project / "build.gradle.kts"
 data = root_gradle.read_text(encoding="utf-8")
 for old, new in [
-    ('extra["bitchordVersionCode"] = 43', 'extra["podiumVersionCode"] = 10'),
-    ('extra["bitchordVersionName"] = "1.10.1"', 'extra["podiumVersionName"] = "2.1.5"'),
+    ('extra["bitchordVersionCode"] = 43', 'extra["podiumVersionCode"] = 11'),
+    ('extra["bitchordVersionName"] = "1.10.1"', 'extra["podiumVersionName"] = "2.1.6"'),
     ('extra["bitchordBetaSuffix"] = ""', 'extra["podiumBetaSuffix"] = ""'),
 ]:
     if old not in data:
