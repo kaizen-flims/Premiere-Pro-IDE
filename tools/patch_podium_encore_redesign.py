@@ -89,6 +89,12 @@ elif "EncoreStoryScene(" not in share_source:
     raise SystemExit("Could not locate the Replay share-card renderer to replace.")
 share_file.write_text(share_source, encoding="utf-8")
 
+# The export preview must draw the same 9:16 Encore scene as the reel.
+if "YearCardStill(" in share_source:
+    raise SystemExit("Legacy BitChord story renderer remains in Encore share preview.")
+if "EncoreStoryScene(" not in share_source:
+    raise SystemExit("Encore share preview is not wired to EncoreStoryScene.")
+
 host = (project / files["encore/ReplayYearHost.kt"]).read_text(encoding="utf-8")
 stories = (project / files["encore/EncoreScrollStories.kt"]).read_text(encoding="utf-8")
 card = (project / files["encore/EncoreHomeCard.kt"]).read_text(encoding="utf-8")
