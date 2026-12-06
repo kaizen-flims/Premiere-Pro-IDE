@@ -19,7 +19,7 @@ encoded_poster = "".join(path.read_text(encoding="ascii").strip() for path in po
 poster_bytes = base64.b64decode(encoded_poster, validate=True)
 if poster_bytes[:4] != b"RIFF" or poster_bytes[8:12] != b"WEBP":
     raise SystemExit("Encore poster payload is not a valid WebP image.")
-poster_target = project / "app/src/main/assets/encore_26.webp"
+poster_target = project / "sharedUi/src/commonMain/composeResources/drawable/encore_26.webp"
 poster_target.parent.mkdir(parents=True, exist_ok=True)
 poster_target.write_bytes(poster_bytes)
 print(f"Installed supplied Encore poster artwork ({len(poster_bytes)} bytes).")
@@ -102,7 +102,7 @@ assert "EncoreLandingPage(" in host and "EncoreScrollStories(" in host
 assert "VerticalPager(" in stories and "rememberPagerState" in stories
 assert "LazyColumn" not in stories and ".verticalScroll(" not in stories
 assert "detectTapGestures" not in stories and "detectHorizontalDragGestures" not in stories
-assert "file:///android_asset/encore_26.webp" in card
+assert "Res.drawable.encore_26" in card
 assert poster_target.is_file() and poster_target.read_bytes() == poster_bytes
 assert "EncoreStoryScene(" in share_file.read_text(encoding="utf-8")
 assert "monthSummaries" in stats_file.read_text(encoding="utf-8")
