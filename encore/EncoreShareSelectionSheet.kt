@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,7 +79,7 @@ fun EncoreShareSelectionSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val selected = remember { mutableStateListOf<YearSlide>() }
+    val selected = remember(slides) { slides.toMutableStateList() }
     val bitmaps = remember { mutableStateMapOf<YearSlide, Bitmap>() }
     var saving by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
