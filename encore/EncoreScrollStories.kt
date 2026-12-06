@@ -439,6 +439,8 @@ private fun EncoreOpenerScene(year: ReplayYear, onGetStarted: (() -> Unit)?) {
 private fun EncoreMinutesScene(year: ReplayYear) {
     val summary = year.data.summary
     val minutes = summary.minutes
+    val listeningDays = year.data.dayMs.size.coerceAtLeast(1)
+    val averageMinutesOnListeningDays = minutes / listeningDays
     val topArtist = summary.artists.firstOrNull()?.title ?: "your favourite artists"
     val genreLine = summary.genres.take(3).joinToString(", ") { it.title }
     Column(
@@ -456,7 +458,7 @@ private fun EncoreMinutesScene(year: ReplayYear) {
             Text("minutes of music.", color = Color(0xFF27252A),
                 fontSize = 27.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "That’s about ${formatStoryNumber(minutes / 365L)} minutes a day, all year long. $topArtist led the way and became your all-time favourite.",
+                "On the days you listened, you averaged ${formatStoryNumber(averageMinutesOnListeningDays)} minutes. $topArtist was your most-played artist of the year.",
                 color = Color(0xFF39373C), fontSize = 17.sp, lineHeight = 24.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -632,7 +634,7 @@ private fun EncoreAlbumsScene(year: ReplayYear) {
             fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
         EncoreArtworkMosaic(images, Modifier.fillMaxWidth().weight(1f))
         Text(
-            "${album?.title ?: "Your top album"} by ${album?.subtitle ?: "your favourite artist"} claimed the top spot out of ${summary.distinctAlbums} albums, at ${formatStoryNumber(album?.ms ?: 0L)} minutes. ${song?.title?.let { "You played “$it” on loop." }.orEmpty()}",
+            "${album?.title ?: "Your top album"} by ${album?.subtitle ?: "your favourite artist"} claimed the top spot out of ${summary.distinctAlbums} albums, at ${formatStoryNumber(album?.ms ?: 0L)} minutes. ${song?.title?.let { "Your top song was “$it”." }.orEmpty()}",
             color = Color.White, fontSize = 20.sp, lineHeight = 27.sp,
             fontWeight = FontWeight.Medium,
         )
