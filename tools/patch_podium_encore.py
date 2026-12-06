@@ -134,7 +134,7 @@ fun EncoreHomeCard(badge: ReplayYearBadge, modifier: Modifier = Modifier) {
             )
         }
         Box(
-            Modifier.matchParentSize().background(
+            Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     0f to Color.Black.copy(alpha = 0.18f),
                     0.46f to Color.Black.copy(alpha = 0.40f),
@@ -143,7 +143,7 @@ fun EncoreHomeCard(badge: ReplayYearBadge, modifier: Modifier = Modifier) {
             ),
         )
         Box(
-            Modifier.matchParentSize().background(
+            Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.48f), Color.Transparent)),
             ),
         )
