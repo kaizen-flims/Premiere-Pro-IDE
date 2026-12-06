@@ -206,7 +206,8 @@ fun EncoreShareSelectionSheet(
                         val ok = saveToGallery(
                             context,
                             bitmap,
-                            "podium-encore-${year.year}-${index + 1}-${slide.name.lowercase(Locale.ROOT)}",
+                            "${year.year}-${index + 1}-${slide.name.lowercase(Locale.ROOT)}",
+                            prefix = "podium-encore",
                         )
                         allSaved = allSaved && ok
                     }
