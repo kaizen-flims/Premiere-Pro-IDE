@@ -212,7 +212,12 @@ fun EncoreLandingPage(year: ReplayYear, onClose: () -> Unit, onEnterReplay: () -
         EncoreMilestones(summary.minutes)
         Spacer(Modifier.height(30.dp))
 
-        EncoreYearPoster(year = year, minutes = summary.minutes, artist = summary.artists.firstOrNull()?.title)
+        EncoreShelfTitle("Replay Your Top Songs of ${year.year}")
+        EncoreYearPoster(
+            year = year,
+            minutes = summary.minutes,
+            artists = summary.artists.take(3).map { it.title },
+        )
         Spacer(Modifier.height(34.dp))
         Text(
             "Your year in music, collected in Encore.",
@@ -364,7 +369,8 @@ private fun EncoreSongColumn(songs: List<RankedSong>, firstRank: Int, modifier: 
                 Column(Modifier.weight(1f)) {
                     Text(ranked.song.title, color = Color.White, fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(ranked.song.artist, color = Color.White.copy(alpha = 0.48f),
+                    Text("${ranked.song.artist} · ${ranked.plays} plays",
+                        color = Color.White.copy(alpha = 0.48f),
                         fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -503,7 +509,7 @@ private fun EncoreMilestones(minutes: Long) {
 }
 
 @Composable
-private fun EncoreYearPoster(year: ReplayYear, minutes: Long, artist: String?) {
+private fun EncoreYearPoster(year: ReplayYear, minutes: Long, artists: List<String>) {
     val shape = RoundedCornerShape(18.dp)
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(204.dp).clip(shape)
@@ -518,7 +524,8 @@ private fun EncoreYearPoster(year: ReplayYear, minutes: Long, artist: String?) {
             Text("’${year.year.toString().takeLast(2)}", color = Color.White, fontSize = 88.sp,
                 lineHeight = 88.sp, fontWeight = FontWeight.Black, letterSpacing = (-5).sp)
             Text(
-                listOfNotNull(artist, "${formatEncoreMinutes(minutes)} minutes listened").joinToString(" · "),
+                listOfNotNull(artists.take(3).takeIf { it.isNotEmpty() }?.joinToString(", "),
+                    "${formatEncoreMinutes(minutes)} minutes listened").joinToString(" · "),
                 color = Color.White.copy(alpha = 0.80f), fontSize = 10.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
