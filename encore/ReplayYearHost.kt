@@ -25,24 +25,21 @@ import androidx.compose.runtime.setValue
 fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
     var replayOpen by rememberSaveable { mutableStateOf(false) }
     var landingTransitionPlayed by rememberSaveable { mutableStateOf(false) }
-    var sharing by rememberSaveable { mutableStateOf<YearSlide?>(null) }
     var sharingSlides by remember { mutableStateOf<List<YearSlide>?>(null) }
 
     LaunchedEffect(open) {
         if (!open) {
             replayOpen = false
             landingTransitionPlayed = false
-            sharing = null
             sharingSlides = null
         }
     }
 
     year ?: return
 
-    BackHandler(enabled = open && sharing == null && sharingSlides == null) {
+    BackHandler(enabled = open && sharingSlides == null) {
         if (replayOpen) replayOpen = false else onClose()
     }
-    BackHandler(enabled = sharing != null) { sharing = null }
     BackHandler(enabled = sharingSlides != null) { sharingSlides = null }
 
     if (open) {
@@ -58,7 +55,6 @@ fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
                 EncoreScrollStories(
                     year = year,
                     onClose = { replayOpen = false },
-                    onShare = { slide -> sharing = slide },
                     onShareSelection = { slides -> sharingSlides = slides },
                 )
             } else {
@@ -72,16 +68,6 @@ fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
                     },
                 )
             }
-        }
-    }
-
-    sharing?.let { slide ->
-        ModalBottomSheet(
-            onDismissRequest = { sharing = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.background,
-        ) {
-            ReplayYearShareSheet(year = year, slide = slide, onDismiss = { sharing = null })
         }
     }
 
