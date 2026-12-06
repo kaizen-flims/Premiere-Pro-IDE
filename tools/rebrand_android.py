@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Podium Air 2.1.6 branding overlay to the pinned Android source."""
+"""Apply the Podium Air 2.1.7 branding overlay to the pinned Android source."""
 from pathlib import Path
 import re
 import shutil
@@ -31,8 +31,8 @@ include(":shared", ":sharedUi", ":app")
 root_gradle = project / "build.gradle.kts"
 data = root_gradle.read_text(encoding="utf-8")
 for old, new in [
-    ('extra["bitchordVersionCode"] = 43', 'extra["podiumVersionCode"] = 11'),
-    ('extra["bitchordVersionName"] = "1.10.1"', 'extra["podiumVersionName"] = "2.1.6"'),
+    ('extra["bitchordVersionCode"] = 43', 'extra["podiumVersionCode"] = 12'),
+    ('extra["bitchordVersionName"] = "1.10.1"', 'extra["podiumVersionName"] = "2.1.7"'),
     ('extra["bitchordBetaSuffix"] = ""', 'extra["podiumBetaSuffix"] = ""'),
 ]:
     if old not in data:
@@ -396,8 +396,8 @@ notification.write_text(f'''<!-- Podium Air notification mark. Android renders t
 ''', encoding="utf-8")
 
 assert 'applicationId = "com.podium.air"' in app_gradle.read_text(encoding="utf-8")
-assert 'extra["podiumVersionCode"] = 11' in root_gradle.read_text(encoding="utf-8")
-assert 'extra["podiumVersionName"] = "2.1.6"' in root_gradle.read_text(encoding="utf-8")
+assert 'extra["podiumVersionCode"] = 12' in root_gradle.read_text(encoding="utf-8")
+assert 'extra["podiumVersionName"] = "2.1.7"' in root_gradle.read_text(encoding="utf-8")
 assert (icon_dir / "legacy_icon.png").is_file()
 assert (shared_drawables / "ic_logo.xml").is_file()
 assert "Podium Air $version" in (project / "app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt").read_text(encoding="utf-8")
