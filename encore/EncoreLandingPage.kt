@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.lerp
 import coil3.compose.AsyncImage
+import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.encore_26
+import org.jetbrains.compose.resources.painterResource
 import com.music.bitchord.data.stats.RankedEntry
 import com.music.bitchord.data.stats.RankedSong
 import com.music.bitchord.data.stats.ReplayMonthSummary
@@ -280,8 +283,8 @@ private fun EncoreOpeningMorph(
                 .background(Color(0xFFFF981B)),
         ) {
             // This is the exact uploaded Encore ’26 artwork, not a code redraw.
-            AsyncImage(
-                model = "file:///android_asset/encore_26.webp",
+            Image(
+                painter = painterResource(Res.drawable.encore_26),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().alpha(1f - p),
