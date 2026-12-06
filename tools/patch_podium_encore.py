@@ -26,7 +26,7 @@ replace_exact(home,
                 item { HomeTitle(title) }
             }
             if (replayYear != null) {
-                item(key = "podium-encore") {
+                item {
                     EncoreHomeCard(
                         badge = replayYear,
                         modifier = Modifier.padding(horizontal = PAGE_GUTTER, bottom = 18.dp),
@@ -80,7 +80,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -131,7 +130,7 @@ fun EncoreHomeCard(badge: ReplayYearBadge, modifier: Modifier = Modifier) {
                 model = artwork,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier.fillMaxSize(),
             )
         }
         Box(
@@ -276,7 +275,7 @@ home_text = (project / home).read_text(encoding="utf-8")
 story_text = (project / stories).read_text(encoding="utf-8")
 share_text = (project / share).read_text(encoding="utf-8")
 assert "EncoreHomeCard(" in home_text
-assert 'item(key = "podium-encore")' in home_text
+assert 'EncoreHomeCard(' in home_text
 assert "HomeTitle(title, replayYear)" not in home_text
 assert 'text = "ENCORE $year"' in story_text
 assert "R.string.encore_share_title" in story_text
