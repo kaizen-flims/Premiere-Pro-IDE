@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.stats.RankedEntry
 import com.music.bitchord.data.stats.RankedSong
+import com.music.bitchord.data.stats.ReplayMonthSummary
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
 
@@ -64,6 +65,7 @@ fun EncoreLandingPage(year: ReplayYear, onClose: () -> Unit, onEnterReplay: () -
     val revealPage = ((opening.value - 0.68f) / 0.32f).coerceIn(0f, 1f)
     val summary = year.data.summary
     val months = year.data.monthTops
+    val monthly = year.data.monthSummaries
 
     Column(
         modifier = Modifier
@@ -160,7 +162,40 @@ fun EncoreLandingPage(year: ReplayYear, onClose: () -> Unit, onEnterReplay: () -
             Spacer(Modifier.height(28.dp))
         }
 
-        if (months.isNotEmpty()) {
+        if (monthly.isNotEmpty()) {
+            EncoreShelfTitle("Your Top Artists by Month")
+            LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(monthly, key = { _, entry -> entry.month.toString() }) { _, entry ->
+                    EncoreMonthlyArtistCard(entry)
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+
+            EncoreShelfTitle("Your Top Songs by Month")
+            LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(monthly, key = { _, entry -> entry.month.toString() }) { _, entry ->
+                    EncoreMonthlySongCard(entry)
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+
+            EncoreShelfTitle("Your Top Albums by Month")
+            LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(monthly, key = { _, entry -> entry.month.toString() }) { _, entry ->
+                    EncoreMonthlyAlbumCard(entry)
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        } else if (months.isNotEmpty()) {
             EncoreShelfTitle("Your Top Songs by Month")
             LazyRow(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
@@ -354,6 +389,62 @@ private fun EncoreGenrePanel(genres: List<RankedEntry>) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EncoreMonthlyArtistCard(entry: ReplayMonthSummary) {
+    val artist = entry.summary.artists.firstOrNull() ?: return
+    Column(Modifier.width(144.dp)) {
+        Text(entry.month.month.getDisplayName(DateTextStyle.FULL, Locale.getDefault()),
+            color = Color.White.copy(alpha = 0.66f), fontSize = 11.sp,
+            fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 7.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(50))
+            .background(Color(0xFF202026))) {
+            if (!artist.artworkUrl.isNullOrBlank()) {
+                AsyncImage(model = artist.artworkUrl, contentDescription = artist.title,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+        }
+        Text(artist.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        Text("${formatEncoreMinutes(artist.ms)} minutes", color = Color.White.copy(alpha = 0.48f),
+            fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun EncoreMonthlySongCard(entry: ReplayMonthSummary) {
+    val song = entry.summary.songs.firstOrNull() ?: return
+    Column(Modifier.width(144.dp)) {
+        Text(entry.month.month.getDisplayName(DateTextStyle.FULL, Locale.getDefault()),
+            color = Color.White.copy(alpha = 0.66f), fontSize = 11.sp,
+            fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 7.dp))
+        AsyncImage(model = song.song.thumbnailUrl, contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF202026)))
+        Text(song.song.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        Text("${song.plays} plays", color = Color.White.copy(alpha = 0.48f), fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun EncoreMonthlyAlbumCard(entry: ReplayMonthSummary) {
+    val album = entry.summary.albums.firstOrNull() ?: return
+    Column(Modifier.width(144.dp)) {
+        Text(entry.month.month.getDisplayName(DateTextStyle.FULL, Locale.getDefault()),
+            color = Color.White.copy(alpha = 0.66f), fontSize = 11.sp,
+            fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 7.dp))
+        AsyncImage(model = album.artworkUrl, contentDescription = album.title,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF202026)))
+        Text(album.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        Text(album.subtitle.orEmpty(), color = Color.White.copy(alpha = 0.48f), fontSize = 10.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
