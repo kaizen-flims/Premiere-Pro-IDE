@@ -29,7 +29,7 @@ replace_exact(home,
                 item {
                     EncoreHomeCard(
                         badge = replayYear,
-                        modifier = Modifier.padding(horizontal = PAGE_GUTTER, bottom = 18.dp),
+                        modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 18.dp),
                     )
                 }
             }
