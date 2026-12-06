@@ -1,7 +1,16 @@
 name: Build Podium Air Android
 
 on:
-  workflow_dispatch:
+  workflow_call:
+    secrets:
+      PODIUM_RELEASE_KEYSTORE_BASE64:
+        required: true
+      PODIUM_RELEASE_STORE_PASSWORD:
+        required: true
+      PODIUM_RELEASE_KEY_ALIAS:
+        required: true
+      PODIUM_RELEASE_KEY_PASSWORD:
+        required: true
 
 permissions:
   contents: read
@@ -9,25 +18,52 @@ permissions:
 jobs:
   build:
     name: Build signed universal APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - name: Checkout build-station configuration
         uses: actions/checkout@v4
+        with:
+          repository: kaizen-flims/Premiere-Pro-IDE
+          ref: main
 
       - name: Checkout pinned BitChord Android source
         uses: actions/checkout@v4
         with:
           repository: kushagrasinghx/BitChord
-          ref: v1.9.1
+          ref: v1.10.1
           path: upstream
+
+      - name: Verify upstream Replay Year implementation
+        run: |
+          for file in \
+            app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveApi.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveAuth.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveBackup.kt \
+            app/src/main/java/com/music/bitchord/data/backup/ReplaySync.kt \
+            app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearAudio.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearHost.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearModel.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearMotion.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearShareSheet.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt \
+            sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ReplayYearButton.kt; do
+            test -s "upstream/$file" || { echo "::error::Replay Year source missing: $file"; exit 1; }
+          done
+          grep -q "replay_year_open" upstream/app/src/main/res/values/strings.xml
+          grep -q "ReplayYearHost" upstream/app/src/main/java/com/music/bitchord/MainActivity.kt
+          grep -q "ReplayYearButton" upstream/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
+          echo "Complete upstream Replay Year implementation verified."
 
       - name: Verify Legacy icon and signing credentials
         env:
-          KEYSTORE_B64: \${{ secrets.PODIUM_RELEASE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: \${{ secrets.PODIUM_RELEASE_STORE_PASSWORD }}
-          KEY_ALIAS: \${{ secrets.PODIUM_RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: \${{ secrets.PODIUM_RELEASE_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.PODIUM_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PODIUM_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PODIUM_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PODIUM_RELEASE_KEY_PASSWORD }}
         run: |
           test -f branding/legacy_icon.png || { echo "::error::Upload the Legacy icon to branding/legacy_icon.png first."; exit 1; }
           test -n "$KEYSTORE_B64" || { echo "::error::Missing PODIUM_RELEASE_KEYSTORE_BASE64 Actions secret."; exit 1; }
@@ -51,14 +87,20 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
 
       - name: Install Android build components
         run: |
-          sdkmanager "platforms;android-37" "cmake;3.22.1" "ndk;27.2.12479018"
+          # API 37 is published by Google's SDK repository as android-37.0.
+          sdkmanager --install "platforms;android-37.0" "cmake;3.22.1" "ndk;27.2.12479018"
+          test -d "$ANDROID_HOME/platforms/android-37.0" || { echo "::error::Android SDK Platform 37.0 was not installed."; exit 1; }
+          test -d "$ANDROID_HOME/cmake/3.22.1" || { echo "::error::CMake 3.22.1 was not installed."; exit 1; }
+          test -d "$ANDROID_HOME/ndk/27.2.12479018" || { echo "::error::NDK 27.2.12479018 was not installed."; exit 1; }
 
       - name: Prepare Android-only source tree
         run: |
@@ -68,23 +110,54 @@ jobs:
           cp -a upstream/sharedUi android/
           cp -a upstream/gradle android/
           cp upstream/build.gradle.kts upstream/gradle.properties upstream/gradlew android/
-          mkdir -p android/wearos
+          mkdir -p android/wearos android/native
           cp -a upstream/wearos/protocol android/wearos/
+          # The phone's CMake targets compile these shared native sources.
+          # Exclude native/ffmpeg: the Android app consumes its packaged JNI libs.
+          cp -a upstream/native/analyzer android/native/
+          cp -a upstream/native/loopmix android/native/
+          cp -a upstream/native/third_party android/native/
           cp upstream/LICENSE android/LICENSE
+          test -f android/native/analyzer/audio_analysis.cpp
+          test -f android/native/loopmix/loop_mix_renderer.cpp
+          test -f android/native/third_party/signalsmith-stretch/signalsmith-stretch.h
           chmod +x android/gradlew
+
+      - name: Validate branding patch scripts
+        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py
+
+      - name: Install image processing dependency
+        run: python3 -m pip install --disable-pip-version-check Pillow
 
       - name: Apply Podium Air identity
         run: python3 tools/rebrand_android.py android branding
 
+      - name: Apply deep branding and Drive compatibility fixes
+        run: python3 tools/patch_podium_air_identity.py android
+
+      - name: Verify Podium Air SVG branding assets
+        run: |
+          test -s "branding/PodiumAir white.svg"
+          test -s "branding/PodiumAir black.svg"
+          grep -q '<svg' "branding/PodiumAir white.svg"
+          grep -q '<svg' "branding/PodiumAir black.svg"
+
       - name: Configure existing Podium Air release signing
         env:
-          KEYSTORE_B64: \${{ secrets.PODIUM_RELEASE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: \${{ secrets.PODIUM_RELEASE_STORE_PASSWORD }}
-          KEY_ALIAS: \${{ secrets.PODIUM_RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: \${{ secrets.PODIUM_RELEASE_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.PODIUM_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PODIUM_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PODIUM_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PODIUM_RELEASE_KEY_PASSWORD }}
         working-directory: android
         run: |
           printf '%s' "$KEYSTORE_B64" | base64 --decode > podium-release.jks
+          test -s podium-release.jks || { echo "::error::Decoded signing keystore is empty."; exit 1; }
+          keytool -list -keystore podium-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          SHA1="$(keytool -list -v -keystore podium-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | grep -m 1 'SHA1:' | sed 's/.*SHA1: //')"
+          test -n "$SHA1" || { echo "::error::Could not derive release signing SHA-1."; exit 1; }
+          echo "Podium Air Google Drive OAuth Android client: package=com.podium.air SHA-1=$SHA1"
+          keytool -certreq -alias "$KEY_ALIAS" -keystore podium-release.jks -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -file "$RUNNER_TEMP/podium-signing-check.csr" >/dev/null
+          rm -f "$RUNNER_TEMP/podium-signing-check.csr"
           {
             echo "storeFile=podium-release.jks"
             echo "storePassword=$STORE_PASSWORD"
@@ -92,9 +165,9 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
 
-      - name: Build Podium Air 2.0.0
+      - name: Build Podium Air 2.1.4 live pill scanner
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleProdRelease
+        run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
       - name: Name universal APK
         run: |
@@ -104,13 +177,20 @@ jobs:
             find android/app/build/outputs/apk -type f -name '*.apk' -print || true
             exit 1
           fi
-          cp "$APK" Podium-Air-v2.0.0.apk
-          ls -lh Podium-Air-v2.0.0.apk
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='9' versionName='2.1.4'"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
+          "$APKSIGNER" verify --verbose "$APK"
+          cp "$APK" Podium-Air-v2.1.4.apk
+          ls -lh Podium-Air-v2.1.4.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.0.0
-          path: Podium-Air-v2.0.0.apk
+          name: Podium-Air-v2.1.4
+          path: Podium-Air-v2.1.4.apk
           if-no-files-found: error
           retention-days: 14
