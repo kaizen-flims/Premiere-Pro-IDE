@@ -138,28 +138,6 @@ fun EncoreScrollStories(year: ReplayYear, onClose: () -> Unit, onShare: (YearSli
             }
         }
 
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                Modifier.fillMaxWidth().height(2.dp).clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.18f)),
-            ) {
-                Box(
-                    Modifier.fillMaxWidth((currentIndex + 1f) / slides.size.coerceAtLeast(1))
-                        .height(2.dp).clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.90f)),
-                )
-            }
-            Text(
-                "${(currentIndex + 1).toString().padStart(2, '0')} / ${slides.size.toString().padStart(2, '0')}",
-                color = Color.White.copy(alpha = 0.62f), fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp,
-                modifier = Modifier.align(Alignment.End),
-            )
-        }
     }
 }
 
