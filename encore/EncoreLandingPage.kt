@@ -231,7 +231,7 @@ fun EncoreLandingPage(year: ReplayYear, onClose: () -> Unit, onEnterReplay: () -
 @Composable
 private fun EncoreHighlightCard(year: ReplayYear, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp).height(188.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp).aspectRatio(1.62f)
             .clip(RoundedCornerShape(22.dp))
             .background(
                 Brush.linearGradient(
