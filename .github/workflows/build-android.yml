@@ -43,12 +43,9 @@ jobs:
             app/src/main/java/com/music/bitchord/data/backup/DriveBackup.kt \
             app/src/main/java/com/music/bitchord/data/backup/ReplaySync.kt \
             app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt \
-            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearAudio.kt \
             app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearHost.kt \
             app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearModel.kt \
-            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearMotion.kt \
             app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearShareSheet.kt \
-            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt \
             app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt \
             sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ReplayYearButton.kt; do
             test -s "upstream/$file" || { echo "::error::Replay Year source missing: $file"; exit 1; }
