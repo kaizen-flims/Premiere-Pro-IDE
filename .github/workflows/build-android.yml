@@ -34,7 +34,7 @@ jobs:
           ref: v1.10.1
           path: upstream
 
-      - name: Verify upstream Replay Year implementation
+      - name: Verify upstream listening stats and Replay data foundation
         run: |
           for file in \
             app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt \
@@ -56,7 +56,7 @@ jobs:
           grep -q "replay_year_open" upstream/app/src/main/res/values/strings.xml
           grep -q "ReplayYearHost" upstream/app/src/main/java/com/music/bitchord/MainActivity.kt
           grep -q "ReplayYearButton" upstream/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
-          echo "Complete upstream Replay Year implementation verified."
+          echo "Podium listening-history and Replay data foundation verified."
 
       - name: Verify Legacy icon and signing credentials
         env:
@@ -124,7 +124,7 @@ jobs:
           chmod +x android/gradlew
 
       - name: Validate branding patch scripts
-        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore.py tools/patch_podium_encore_redesign.py
+        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py
 
       - name: Install image processing dependency
         run: python3 -m pip install --disable-pip-version-check Pillow
@@ -135,11 +135,8 @@ jobs:
       - name: Apply deep branding and Drive compatibility fixes
         run: python3 tools/patch_podium_air_identity.py android
 
-      - name: Apply Podium Encore 2026 experience
-        run: python3 tools/patch_podium_encore.py android
-
-      - name: Apply Encore landing and scroll-driven Replay redesign
-        run: python3 tools/patch_podium_encore_redesign.py android
+      - name: Install Podium-native Encore 26 Wrapped experience
+        run: python3 tools/patch_podium_encore26.py android
 
       - name: Verify Podium Air SVG branding assets
         run: |
@@ -181,7 +178,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Podium Air 2.1.9 with Podium Encore 2026
+      - name: Build Podium Air 2.1.10 with Podium Encore 26
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -196,12 +193,12 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='14' versionName='2.1.9'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='15' versionName='2.1.10'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.9.apk
-          ls -lh Podium-Air-v2.1.9.apk
+          cp "$APK" Podium-Air-v2.1.10.apk
+          ls -lh Podium-Air-v2.1.10.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
