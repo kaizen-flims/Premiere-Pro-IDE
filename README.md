@@ -1,39 +1,31 @@
 # Podium Air Android Build Station
 
-This repository provides the reusable Android build workflow for **Podium Air**. The application source of truth lives in [kaizen-flims/Podium-Air](https://github.com/kaizen-flims/Podium-Air). The build station checks out the exact commit that triggered the caller workflow and builds that source directly.
+This repository is the reusable Android build station for **Podium Air**. The official workflow lives in [kaizen-flims/Podium-Air](https://github.com/kaizen-flims/Podium-Air/actions/workflows/build-android.yml) and calls this repository's reusable workflow.
 
-## Development builds
+## Release-test workflow
 
-The official [Podium-Air build workflow](https://github.com/kaizen-flims/Podium-Air/actions/workflows/build-android.yml) calls this reusable workflow.
+1. Implement the app-specific overlay and build changes here.
+2. The Podium Air repository calls `.github/workflows/build-android.yml` in this repository.
+3. The reusable workflow checks out the pinned **BitChord v1.10.1** Android source, applies the Podium Air identity and compatibility overlays, then installs the Podium-native **Encore 26** experience.
+4. It builds and verifies one signed universal production APK.
+5. The caller workflow in **Podium-Air** uploads the signed APK artifact for device testing.
 
-Every run produces a **Dev Debug universal APK** using:
+The workflow is deliberately a signed release build, not a debug APK. It does not publish a GitHub Release automatically. The existing Podium Air signing key is supplied by the caller repository's Actions secrets.
 
-```bash
-./gradlew --no-daemon --stacktrace :app:assembleDevDebug
-```
+## Encore 26
 
-The dev flavor uses application ID `com.podium.air.dev`, so it installs alongside the production app instead of replacing it. It is a real debuggable build, signed with Android's standard debug key. No production keystore or release-signing secrets are required.
+Encore 26 uses the Wrapped-style card flow adapted from SimpMusic, but it reads only Podium Air's own monthly JSON listening aggregates. The build adds per-month summaries to the existing year aggregation; it does not import SimpMusic's database, schema, repositories, or backup format.
 
-## Development loop
-
-1. Make and commit code changes in the Podium Air workstation repository.
-2. Run **Actions → Build Podium Air Android → Run workflow** in the official Podium-Air repository, selecting the branch containing the changes.
-3. Download the `Podium-Air-Dev-Debug` artifact.
-4. Install it beside the production app, test, inspect logs and repeat.
-
-The workflow checks out the exact caller commit SHA, so the APK corresponds to the source revision selected for that run.
+See [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) for upstream attribution and license information.
 
 ## Build environment
 
 - Ubuntu 24.04
 - Temurin JDK 17
 - Android SDK Platform 37.0
-- Android Build Tools 37.0.0
 - CMake 3.22.1
 - Android NDK 27.2.12479018
 
-Optional Last.fm credentials can be supplied as repository Actions variables/secrets named `LASTFM_API_KEY` and `LASTFM_SECRET`. Without them, the app still builds; Last.fm-dependent features simply have no configured credentials.
-
 ## Output
 
-The workflow uploads `Podium-Air-Dev-Debug.apk` as the `Podium-Air-Dev-Debug` artifact for 14 days. It does not create a GitHub Release or publish a production APK.
+The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.10.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
