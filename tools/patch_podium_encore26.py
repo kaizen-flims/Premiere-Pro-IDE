@@ -72,6 +72,22 @@ for src, dst in [(story_src, story_dst), (card_src, card_dst)]:
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src, dst)
 
+# Keep only the small data contract from the old Home pill; remove its obsolete animated button.
+badge_src = root / "encore26/ReplayYearBadge.kt"
+badge_dst = project / "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ReplayYearBadge.kt"
+if not badge_src.is_file():
+    raise SystemExit(f"Missing Encore badge model: {badge_src}")
+shutil.copyfile(badge_src, badge_dst)
+legacy_button = project / "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ReplayYearButton.kt"
+if legacy_button.exists():
+    legacy_button.unlink()
+
+# These files belong only to the superseded animated Replay-year reel.
+for obsolete in ["ReplayYearAudio.kt", "ReplayYearMotion.kt", "ReplayYearSlides.kt"]:
+    path = project / "app/src/main/java/com/music/bitchord/ui/replay/year" / obsolete
+    if path.exists():
+        path.unlink()
+
 home = "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
 replace_exact(home,
 """            if (title != null) {
