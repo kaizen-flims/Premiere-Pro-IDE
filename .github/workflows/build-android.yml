@@ -203,7 +203,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.9
-          path: Podium-Air-v2.1.9.apk
+          name: Podium-Air-v2.1.10
+          path: Podium-Air-v2.1.10.apk
           if-no-files-found: error
           retention-days: 14
