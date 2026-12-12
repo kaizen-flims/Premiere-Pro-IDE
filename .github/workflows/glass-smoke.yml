@@ -7,7 +7,6 @@ permissions:
   contents: read
 jobs:
   smoke:
-    if: "!contains(github.event.head_commit.message, '[repeat-ui]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -48,26 +47,16 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   exercise:
-    if: "${{ !cancelled() && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') }}"
-    permissions:
-      contents: read
-      actions: read
     runs-on: ubuntu-24.04
     needs: smoke
-    timeout-minutes: 18
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify the app sources for this fixture-only retry
-        if: needs.smoke.result == 'skipped'
-        run: |
-          test "$(git ls-tree HEAD -- branding cloud encore26 glass tools | sha256sum | cut -c1-64)" = 2a92db477dcd35a917724e1020cdd36452763d83ef981495547770f33a283338
       - uses: actions/download-artifact@v4
         with:
           name: emulator-only
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.smoke.result == 'skipped' && '48970518925' || github.run_id }}
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
@@ -84,9 +73,9 @@ jobs:
           test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
           printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x smoke
-          "$ANDROID_HOME/emulator/emulator" @smoke -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -memory 2304 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" @smoke -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -feature -Vulkan -memory 4096 -cores 4 > "$RUNNER_TEMP/emu.log" 2>&1 &
           emupid=$!
-          trap 'adb -e emu kill || true' EXIT
+          trap 'tail -20 "$RUNNER_TEMP/emu.log"; timeout 5 adb -e emu kill || true' EXIT
           sleep 6
           kill -0 "$emupid" || { tail -45 "$RUNNER_TEMP/emu.log"; exit 1; }
           timeout 180 adb -e wait-for-device || { tail -30 "$RUNNER_TEMP/emu.log"; exit 1; }
@@ -94,17 +83,17 @@ jobs:
             if adb -e shell getprop sys.boot_completed | grep -q 1; then break; fi
             sleep 2
           done
-          adb -e install -g smoke.apk
+          timeout 100 adb -e install -g smoke.apk
           # Apply the same install-time verification as upstream's verifyDevInstall.
-          adb -e shell cmd package compile -m verify -f com.podium.air
+          timeout 100 adb -e shell cmd package compile -m verify -f com.podium.air
           python3 -m pip install Pillow
           python3 tests/GlassSmoke.py || {
-            adb -e logcat -b crash -d | tail -70
-            adb -e dumpsys activity lastanr | head -30
-            adb -e logcat -d -s ActivityManager ActivityTaskManager Choreographer | grep -E 'ANR|Reason:|Displayed com.podium.air|Skipped .* frames' | tail -20
+            timeout 8 adb -e logcat -b crash -d | tail -70
+            timeout 8 adb -e dumpsys activity lastanr | head -30
+            timeout 8 adb -e logcat -d -s ActivityManager ActivityTaskManager Choreographer | grep -E 'ANR|Reason:|Displayed com.podium.air|Skipped .* frames' | tail -20
             exit 1
           }
-          adb -e logcat -b events -d | grep -E 'am_anr|am_crash' | tail -10 || true
+          timeout 8 adb -e logcat -b events -d | grep -E 'am_anr|am_crash' | tail -10 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

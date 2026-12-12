@@ -45,7 +45,12 @@ internal fun rememberEncore(active: Boolean): EncoreState {
 }
 
 internal fun Long.countText(): String = String.format(Locale.US, "%,d", this)
-internal fun Long.minutesText() = (this / 60_000L).countText() + " minutes"
+internal fun Long.minutesText() = when {
+    this in 1L..59_999L -> "less than a minute"
+    this / 60_000L == 1L -> "1 minute"
+    else -> (this / 60_000L).countText() + " minutes"
+}
+internal fun Int.playsText() = if (this == 1) "1 play" else "${toLong().countText()} plays"
 internal fun Int.shortYear() = "’" + toString().takeLast(2)
 internal val YearMonth.shortName: String get() = format(DateTimeFormatter.ofPattern("MMM", Locale.US))
 internal val ReplaySummary.caption: String get() {
@@ -111,7 +116,9 @@ internal class Highlights(val year: ReplayYearData, val month: YearMonth?) {
     val portraits = stats.artists.take(5).mapNotNull { it.artworkUrl }
     val albums = stats.albums.take(5).mapNotNull { it.artworkUrl }
     val images = (covers + portraits + albums + months.mapNotNull { it.second.artworkUrl }).distinct()
-    val daily = stats.minutes / (month?.lengthOfMonth() ?: java.time.Year.of(year.year).length())
+    private val daily = stats.minutes / (month?.lengthOfMonth() ?: java.time.Year.of(year.year).length())
+    val listeningLine = "You listened for ${stats.totalMs.minutesText()}." +
+        if (daily > 0) " That’s ${(daily * 60_000L).minutesText()} a day." else ""
     val queue = stats.songs.map { it.song }
     fun clip(scene: Moment): Song? {
         val candidate = when (scene) {

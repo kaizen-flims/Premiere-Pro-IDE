@@ -173,11 +173,10 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
         val stats = h.stats
         when (scene) {
             Moment.YEAR -> {
-                gradient(0f,height,0xffd5d5d5.toInt(),0xff757575.toInt())
+                gradient(0f,height,0xff626368.toInt(),0xff29292e.toInt())
                 val start = height*.225f
                 line("Your ${h.label}",68f,start,50f)
-                paragraph("You listened for ${stats.minutes.countText()} minutes. That’s ${h.daily.countText()} minutes a day.",
-                    start+62f,83f,4)
+                paragraph(h.listeningLine,start+62f,83f,4)
                 var y = start+height*.26f
                 h.artist?.let {
                     picture(it.artworkUrl,68f,y,94f,94f,radius=48f)
@@ -218,9 +217,11 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
                     else -> h.song?.song?.thumbnailUrl
                 }
                 val text = when {
+                    artist && stats.distinctArtists <= 1 -> "You listened to ${h.artist?.title} for ${h.artist?.ms?.minutesText()}."
+                    album && stats.distinctAlbums <= 1 -> "You spent ${h.album?.ms?.minutesText()} listening to ${h.album?.title}."
+                    !artist && !album -> "“${h.song?.song?.title}” was your top song with ${h.song?.plays?.playsText()}."
                     artist -> "${h.artist?.title} rose to #1 out of ${stats.distinctArtists} artists, with ${h.artist?.ms?.minutesText()} of listening."
-                    album -> "${h.album?.title} claimed the top spot out of ${stats.distinctAlbums} albums with ${h.album?.ms?.minutesText()}."
-                    else -> "“${h.song?.song?.title}” had ${h.song?.plays} plays, your top song out of ${stats.distinctSongs} songs."
+                    else -> "${h.album?.title} claimed the top spot out of ${stats.distinctAlbums} albums with ${h.album?.ms?.minutesText()}."
                 }
                 val above = !artist && !album
                 val y = (if (above) height*.51f else height*.17f)+72f*(1f-rowReveal(settle,0,1))

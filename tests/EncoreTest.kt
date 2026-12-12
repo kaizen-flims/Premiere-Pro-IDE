@@ -20,6 +20,13 @@ class EncoreTest {
     private val month = base.copy(label="2026-05",totalMs=60_000L)
     private val year = ReplayYearData(2026,base,emptyMap(),listOf(ReplayMonthTop(may,song)),null,mapOf(may to month))
 
+    @Test fun shortListeningHistoryKeepsUsefulUnits() {
+        assertEquals("1 play",1.playsText())
+        assertEquals("less than a minute",20_000L.minutesText())
+        assertEquals("You listened for 1 minute.",Highlights(year,may).listeningLine)
+        assertEquals("You listened for 2 minutes.",Highlights(year,null).listeningLine)
+    }
+
     @Test fun legacyHistoryAndNewPlaylistRowsRoundTrip() {
         val old = Json.decodeFromString(StoredBucket.serializer(),"""{"month":"2026-05","days":{"4":72000}}""")
         assertTrue(old.playlists.isEmpty())
