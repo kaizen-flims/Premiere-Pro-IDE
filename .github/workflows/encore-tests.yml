@@ -1,0 +1,40 @@
+name: Test Encore against pinned source
+on:
+  push:
+    branches: [encore-26-native]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: kushagrasinghx/BitChord
+          ref: v1.10.1
+          path: android
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Apply release overlays
+        run: |
+          sdkmanager --install "platforms;android-37.0" "cmake;3.22.1" "ndk;27.2.12479018"
+          python3 -m pip install Pillow
+          python3 tools/rebrand_android.py android branding
+          python3 tools/patch_podium_air_identity.py android
+          python3 tools/patch_podium_encore26.py android
+          cp tests/EncoreTest.kt android/app/src/test/java/com/music/bitchord/
+      - name: Run Encore regression tests
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testProdReleaseUnitTest --tests 'com.music.bitchord.ui.replay.year.EncoreTest'
