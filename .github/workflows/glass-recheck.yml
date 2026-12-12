@@ -1,0 +1,74 @@
+name: Diagnose offline Android renderer
+on:
+  push:
+    branches: [encore-26-native]
+    paths: ['.github/workflows/glass-recheck.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exercise:
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [navigation]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-only
+          run-id: 49005984248
+          github-token: ${{ github.token }}
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Launch Android 15 with hardware acceleration and exercise Encore
+        run: |
+          set -eu
+          command -v setfacl || sudo apt-get install -y acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          image="system-images;android-35;google_apis;x86_64"
+          sdkmanager --install "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n smoke -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/smoke.avd"
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x smoke
+          "$ANDROID_HOME/emulator/emulator" @smoke -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -feature -Vulkan -memory 4096 -cores 4 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
+          trap 'timeout 6 adb -e logcat -d -s PodiumGlass:D || true; tail -20 "$RUNNER_TEMP/emu.log"; timeout 5 adb -e emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emupid" || { tail -45 "$RUNNER_TEMP/emu.log"; exit 1; }
+          timeout 180 adb -e wait-for-device || { tail -30 "$RUNNER_TEMP/emu.log"; exit 1; }
+          for n in $(seq 1 90);do
+            if adb -e shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          timeout 100 adb -e install -g smoke.apk
+          # Apply the same install-time verification as upstream's verifyDevInstall.
+          timeout 100 adb -e shell cmd package compile -m verify -f com.podium.air
+          python3 -m pip install Pillow
+          timeout 10 adb -e shell dumpsys webviewupdate | head -10 || true
+          python3 tests/GlassSmoke.py || {
+            timeout 8 adb -e logcat -d -s Chromium chromium WebViewFactory OpenGLRenderer | grep -Ei 'error|GL|version' | tail -18 || true
+            timeout 8 adb -e logcat -b crash -d | head -60 || true
+            timeout 8 adb -e shell dumpsys activity lastanr | head -30
+            timeout 8 adb -e logcat -d -s ActivityManager ActivityTaskManager Choreographer | grep -E 'ANR|Reason:|Displayed com.podium.air|Skipped .* frames' | tail -20
+            exit 1
+          }
+          timeout 8 adb -e logcat -b events -d | grep -E 'am_anr|am_crash' | tail -10 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Glass-UI-${{ matrix.scenario }}
+          path: ui-checks/*.png
+          retention-days: 3
+          if-no-files-found: ignore
