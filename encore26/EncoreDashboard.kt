@@ -154,31 +154,38 @@ internal fun EncoreDashboard(
             key(year, h.month) {
                 LazyColumn(Modifier.fillMaxSize().podiumEnter(PodiumOpen.Page), contentPadding = PaddingValues(top = w*.064f, bottom = 54.dp)) {
                     item {
-                        val phase = amberPhase()
-                        val hero = rememberEncoreLens()
-                        Box(Modifier.padding(horizontal = gutter).fillMaxWidth().aspectRatio(1f).clip(rounded)
-                            .clickable(enabled = !stats.isEmpty, onClick = onReel), contentAlignment = Alignment.Center) {
-                            Canvas(Modifier.matchParentSize().recordEncore(hero)) {
-                                drawContext.canvas.nativeCanvas.amber(size.width, size.height, phase.value, false)
-                            }
-                            Column(Modifier.padding(horizontal = w*.055f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Label(when {
-                                    stats.isEmpty -> "Play music to start your Encore."
-                                    h.month == null -> "Encore your year in music."
-                                    else -> "Encore your month in music."
-                                }, title, lines = 3, center = true)
-                                if (!stats.isEmpty) {
-                                    Spacer(Modifier.height(w*.044f))
-                                    Row(Modifier.podiumTouch().encoreLens(hero)
-                                        .padding(horizontal = w*.045f, vertical = w*.014f),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(w*.043f), tint = Color.White)
-                                        Spacer(Modifier.width(4.dp))
-                                        Label("Highlight Reel", heading)
+                        val native: @Composable () -> Unit = {
+                            val phase = amberPhase()
+                            val hero = rememberEncoreLens()
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rounded)
+                                .clickable(enabled = !stats.isEmpty, onClick = onReel), contentAlignment = Alignment.Center) {
+                                Canvas(Modifier.matchParentSize().recordEncore(hero)) {
+                                    drawContext.canvas.nativeCanvas.amber(size.width, size.height, phase.value, false)
+                                }
+                                Column(Modifier.padding(horizontal = w*.055f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Label(when {
+                                        stats.isEmpty -> "Play music to start your Encore."
+                                        h.month == null -> "Encore your year in music."
+                                        else -> "Encore your month in music."
+                                    }, title, lines = 3, center = true)
+                                    if (!stats.isEmpty) {
+                                        Spacer(Modifier.height(w*.044f))
+                                        Row(Modifier.podiumTouch().encoreLens(hero)
+                                            .padding(horizontal = w*.045f, vertical = w*.014f),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(w*.043f), tint = Color.White)
+                                            Spacer(Modifier.width(4.dp))
+                                            Label("Highlight Reel", heading)
+                                        }
                                     }
                                 }
                             }
                         }
+                        val bounds = Modifier.padding(horizontal = gutter).fillMaxWidth().aspectRatio(1f).clip(rounded)
+                        if (stats.isEmpty) Box(bounds) { native() }
+                        else KitControl(KitSpec("hero", listOf(
+                            if (h.month == null) "Encore your year in music." else "Encore your month in music.",
+                            "Highlight Reel"), 0f), bounds, { onReel() }, native)
                     }
                     if (stats.isEmpty) return@LazyColumn
                     if (stats.artists.isNotEmpty()) item {
@@ -300,7 +307,9 @@ private fun Ranking(title: String, rows: List<RankedEntry>, dismiss: () -> Unit,
                     }
                 }
             }
-            TextButton(dismiss) { Label("Done", 15f) }
+            KitControl(KitSpec("button",listOf("Done"),1f),Modifier.fillMaxWidth().height(56.dp),{ dismiss() }) {
+                TextButton(dismiss) { Label("Done", 15f) }
+            }
         }
     }
 }

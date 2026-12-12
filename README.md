@@ -24,13 +24,14 @@ See [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) for upstream attribution and licens
 
 - Ubuntu 24.04
 - Temurin JDK 17
+- Node 24 and npm with the checked-in lockfile
 - Android SDK Platform 37.0
 - CMake 3.22.1
 - Android NDK 27.2.12479018
 
 ## Output
 
-The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.13.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
+The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.14.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
 
 ## PodiumAir Cloud
 
@@ -40,11 +41,12 @@ The overlay replaces Google Drive authorization and transport. The worker and na
 
 The SQL migration and registration function live in `supabase/`. For an independent deployment use your own project URL and publishable key in CloudApi and the registration function. Configure the function for pre-login requests with its own public client key check and registration limits. The function limits administrative account creation to a synthetic username domain. Account deletion requires fresh password authentication. Only the function may use the server-side service role.
 
-## Native Liquid Glass
+## Liquid Glass UI on Android
 
-Version 2.1.13 applies `tools/patch_podium_glass.py` last. The interaction references are [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) by Bilal Gürşen. The Android implementation uses Compose, the vendored Kyant backdrop library and an original AGSL lens. No browser runtime is required.
+Version 2.1.14 uses [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) by Bilal Gürşen. The workflow checks out [the original kit](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774/src/components/liquid-glass). Run `bash webglass/build.sh kit-source android` before applying `tools/patch_podium_glass.py`. The script verifies the Git tree, copies the components unchanged into a temporary build, runs npm ci with scripts disabled, then packages the bundle, CSS and licenses under the APK's glass assets. Signing credentials are configured separately after bundling.
 
-- The dock, floating controls, in-window dialogs, menu panels and Encore lenses sample a separate recorded layer. The AGSL shoulder bends the underlying pixels and separates the red and blue samples near the edge. Light on a pressed surface follows the contact.
-- Player windows retain their own artwork or video frost source. Separate Android windows, static controls, text fields, chips and cards use local highlights. Navigation, presses, dropdowns, held menus, sheets, alerts and notices have separate motion profiles. System dialogs retain platform behavior.
-- Glass defaults on for Android 12 and later unless the listener already saved a choice. Android 13 and later support refraction. Glass performance mode omits the lens. Reduce dynamic blur avoids sampling, and Reduce animation suppresses the added motion.
+- React renders the expanded five-tab dock lens, Encore action button, onboarding and ranking buttons, eligible segmented controls, the glass preference switch and settings sliders. The local WebView accepts only a self-contained packaged page with a hash-verified script. It receives public control labels, selection, theme and range metadata. Kotlin validates the returned index or value and owns the action. Account fields, history and artwork stay with the Android code.
+- A WebGL canvas sees its own DOM. Android 13+ uses a separate RenderEffect on the live Compose backdrop for the dock base, floating controls, in-window menus, dialogs and Encore glass. `glass/Lens.agsl` adapts the kit's rounded single-body shading, dispersion, mirror and rim light. Menu springs and dialog samples come from the same revision. Nested scenes, window edges, text rasterisation and Android clipping can differ from the browser.
+- Player windows retain their own artwork or video frost source. Separate Android windows, static controls, text fields, chips and cards use local highlights. System dialogs retain platform behavior.
+- Glass defaults on for Android 12 and later unless the listener already saved a choice. Android 12 uses backdrop blur. The Kotlin controls remain available when WebGL2 fails or is unavailable, performance mode is on, motion or blur is reduced, layout runs right to left, or text is enlarged beyond 118%. Long and disabled segments keep native scrolling and accessibility.
 - Encore opens over 2.5 seconds. Manual paging, returning to a finished page and exporting a settled card all preserve the same listening snapshot. The clip montage, album artwork and lines of the recap have staggered timing. The final page waits for a share gesture.

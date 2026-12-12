@@ -34,13 +34,21 @@ data class PodiumMaterial(val enabled: Boolean, val motion: Boolean, val blur: B
 val LocalPodiumMaterial = staticCompositionLocalOf { PodiumMaterial(false,false,false) }
 
 object PodiumCurve {
+    // Samples from Liquid Glass UI glass-dialog.tsx, CSS linear(), 600 ms.
+    private val panel = floatArrayOf(0f,.094f,.303f,.54f,.752f,.914f,1.02f,1.076f,1.094f,
+        1.089f,1.07f,1.048f,1.027f,1.011f,1f,.993f,.991f,.991f,.993f,.995f,1f)
+    fun dialog(t: Float): Float {
+        val x = t.coerceIn(0f,1f)*panel.lastIndex
+        val i = x.toInt().coerceAtMost(panel.lastIndex-1)
+        return panel[i] + (panel[i+1]-panel[i])*(x-i)
+    }
     fun bell(t: Float): Float {
         val f = t.coerceIn(0f,1f)
         return 4f*f*(1f-f)
     }
     fun travel(t: Float): Float = t + .087f*bell(t)
     fun press(width: Float, height: Float, progress: Float): Float =
-        1f + progress * min(.055f, 3.5f / maxOf(1f,width,height))
+        1f + progress * min(.08f, 12f / maxOf(1f,width,height))
 }
 
 // One optical edge for panels, capsules and dials. Keep the centre clear.
@@ -70,11 +78,18 @@ fun Modifier.podiumEnter(kind: PodiumOpen = PodiumOpen.Panel): Modifier = compos
     if (!LocalPodiumMaterial.current.motion) return@composed this
     val phase = remember(kind) { Animatable(0f) }
     LaunchedEffect(phase) {
-        phase.animateTo(1f, spring(dampingRatio = if (kind == PodiumOpen.Drop) .71f else .79f,
+        if (kind == PodiumOpen.Panel) phase.animateTo(1f,tween(600,easing=LinearEasing))
+        else phase.animateTo(1f, spring(dampingRatio = if (kind == PodiumOpen.Drop) .71f else .79f,
             stiffness = if (kind == PodiumOpen.Field) 620f else 340f, visibilityThreshold = .001f))
     }
     this.graphicsLayer {
         val p = phase.value
+        if (kind == PodiumOpen.Panel) {
+            scaleX = .92f + .08f*PodiumCurve.dialog(p)
+            scaleY = scaleX
+            alpha = (p*3f).coerceIn(0f,1f)
+            return@graphicsLayer
+        }
         val tail = 1f-p
         alpha = (p*1.58f).coerceIn(0f,1f)
         transformOrigin = when (kind) {
@@ -117,8 +132,8 @@ private fun ContentDrawScope.pressFrame(value: Float, point: Offset) {
     }) {
         this@pressFrame.drawContent()
         if (p > 0f) {
-            val radius = min(92.dp.toPx(),size.minDimension*1.12f)
-            drawRoundRect(Brush.radialGradient(listOf(Color.White.copy(.20f*p),Color.Transparent),
+            val radius = (.9f*size.maxDimension).coerceIn(36.dp.toPx(),180.dp.toPx())
+            drawRoundRect(Brush.radialGradient(listOf(Color.White.copy(.16f*p),Color.Transparent),
                 focus,radius),cornerRadius=CornerRadius(size.minDimension*.46f))
         }
     }
@@ -141,10 +156,10 @@ data object PodiumPress : IndicationNodeFactory {
                     if (event is PressInteraction.Press) origin = event.pressPosition
                     job?.cancel()
                     job = launch {
-                        if (event is PressInteraction.Press) value.animateTo(1f,tween(92))
+                        if (event is PressInteraction.Press) value.animateTo(1f,spring(.60f,256f))
                         else {
                             if (event is PressInteraction.Release && value.value < .45f) value.snapTo(.45f)
-                            value.animateTo(0f,spring(.54f,530f))
+                            value.animateTo(0f,spring(.60f,256f))
                         }
                     }
                 }
@@ -159,7 +174,7 @@ fun Modifier.podiumTouch(enabled: Boolean = true): Modifier = composed {
     if (!enabled || !LocalPodiumMaterial.current.motion) return@composed this
     var down by remember { mutableStateOf(false) }
     val amount = animateFloatAsState(if (down) 1f else 0f,
-        if (down) tween(85) else spring(.57f,520f),label="Glass press")
+        spring(.60f,256f),label="Glass press")
     this.graphicsLayer {
         val k = PodiumCurve.press(size.width/density,size.height/density,amount.value)
         scaleX = k
@@ -211,7 +226,7 @@ fun rememberPodiumLift(motion: Boolean): PodiumLift {
     val centre = remember { mutableStateOf(Offset(.5f,.5f)) }
     var pressing by remember(motion) { mutableStateOf(false) }
     val power = animateFloatAsState(if (motion && pressing) 1f else 0f,
-        if (pressing) spring(.71f,680f) else spring(.68f,480f),label="Lens depth")
+        spring(.60f,256f),label="Lens depth")
     val observer = if (!motion) Modifier else Modifier.pointerInput(motion) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
@@ -246,3 +261,23 @@ fun Modifier.podiumInput(shape: Shape): Modifier = composed {
         scaleY = 1f + t.value*.034f
     }.border(if (focus) 1.25.dp else .65.dp, if (focus) Color(0xB5FF565E) else Color.White.copy(.24f),shape)
 }
+
+@Immutable
+data class KitSpec(
+    val kind:String, val items:List<String>, val value:Float,
+    val low:Float=0f, val high:Float=1f, val step:Float=1f
+) {
+    fun accepts(v:Float):Boolean {
+        if (!v.isFinite()) return false
+        return when (kind) {
+            "dock", "tabs" -> v==v.toInt().toFloat() && v.toInt() in items.indices
+            "hero", "button" -> v==0f
+            "range" -> v in low..high && step>0f
+            "switch" -> v==0f || v==1f
+            else -> false
+        }
+    }
+}
+
+typealias GlassWidget = @Composable (KitSpec, Modifier, (Float)->Unit, @Composable ()->Unit) -> Unit
+val LocalGlassWidget = staticCompositionLocalOf<GlassWidget?> { null }
