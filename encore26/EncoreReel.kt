@@ -63,7 +63,8 @@ internal fun EncoreReel(h: Highlights, reel: Boolean, share: Moment?, onShare: (
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+    Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
         if (reel) Playback(h, renderer, { loaded }, share != null, onShare)
         if (share != null) ShareCards(h,renderer,loaded,share)
         Control(Icons.Rounded.Close, "Close", Modifier.align(Alignment.TopStart).padding(7.dp), onClose)
@@ -214,15 +215,18 @@ private fun ShareCards(h: Highlights, renderer: EncoreRenderer, loaded: Int, ini
     }
     val current = h.cards[pager.currentPage]
     val enabled = selected.isNotEmpty() && !exporting && loaded >= h.images.size
-    BoxWithConstraints(Modifier.fillMaxSize().background(if (current==Moment.YEAR) Color(0xff404040)
+    BoxWithConstraints(Modifier.fillMaxSize()
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+        .background(if (current==Moment.YEAR) Color(0xff404040)
         else Color(current.tone).copy(alpha=.95f).compositeOver(Color.Black))) {
-        val width = minOf(maxWidth*.567f,maxHeight*.30f)
+        val viewport = maxWidth
+        val width = minOf(viewport*.567f,maxHeight*.30f)
         Column(Modifier.fillMaxSize().padding(top = 56.dp, bottom = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
             Label("Share your ${if (h.month == null) "year" else "month"} in\nmusic.", 24f, lines=2, center=true)
             Label("Select up to ${h.cards.size} cards.", 13f, color=sub)
-            HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = (maxWidth-width)/2),
-                pageSpacing = maxWidth*.065f, modifier = Modifier.height(width*16f/9f)) { i ->
+            HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = (viewport-width)/2),
+                pageSpacing = viewport*.065f, modifier = Modifier.height(width*16f/9f)) { i ->
                 val m = h.cards[i]
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).clickable(enabled = !exporting) {
                     selected = if (m in selected) selected-m else selected+m

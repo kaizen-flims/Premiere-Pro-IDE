@@ -13,6 +13,7 @@ import android.text.TextUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
@@ -202,6 +203,8 @@ internal fun EncoreHost(state: EncoreState, pauseMusic: () -> Unit, play: (List<
         val top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
         val safe = with(androidx.compose.ui.platform.LocalDensity.current) { top.toPx() }
         if (motion.value >= .53f) {
+            // Occlude the feed completely while the two backgrounds blend.
+            Spacer(Modifier.fillMaxSize().background(ink))
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((motion.value-.53f)/.47f).coerceIn(0f,1f) }) {
                 EncoreDashboard(highlights, state.years,
                     onYear = { data = it; month = null }, onMonth = { month = it },

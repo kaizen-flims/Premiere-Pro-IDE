@@ -93,7 +93,7 @@ home.write_text(data)
 (shared / "ReplayYearButton.kt").unlink()
 
 main = app / "MainActivity.kt"
-data = change(main.read_text(), "    var yearStoryOpen by rememberSaveable { mutableStateOf(false) }\n", "")
+data = section(main.read_text(), "    // The Replay year story, opened from its button", "    var showSpotifyCanvasAuth", "")
 data = section(data, "    // The year the Home button offers.", "    val replayCards = remember", """    val encore = com.music.bitchord.ui.replay.year.rememberEncore(selectedTab == TAB_HOME)
 """)
 data = change(data, "replayYear = replayYearBadge,", "encoreCard = encore.card,")
