@@ -60,6 +60,12 @@ jobs:
   exercise:
     runs-on: ubuntu-24.04
     needs: smoke
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [reel, navigation]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -98,7 +104,9 @@ jobs:
           # Apply the same install-time verification as upstream's verifyDevInstall.
           timeout 100 adb -e shell cmd package compile -m verify -f com.podium.air
           python3 -m pip install Pillow
+          timeout 10 adb -e shell dumpsys webviewupdate | head -10 || true
           python3 tests/GlassSmoke.py || {
+            timeout 8 adb -e logcat -d -s Chromium chromium WebViewFactory OpenGLRenderer | grep -Ei 'error|GL|version' | tail -18 || true
             timeout 8 adb -e logcat -b crash -d | tail -70
             timeout 8 adb -e dumpsys activity lastanr | head -30
             timeout 8 adb -e logcat -d -s ActivityManager ActivityTaskManager Choreographer | grep -E 'ANR|Reason:|Displayed com.podium.air|Skipped .* frames' | tail -20
@@ -108,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Glass-UI
+          name: Glass-UI-${{ matrix.scenario }}
           path: ui-checks/*.png
           retention-days: 3
           if-no-files-found: ignore

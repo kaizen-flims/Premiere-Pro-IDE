@@ -23,3 +23,22 @@ node_modules/.bin/tailwindcss -i site.css -o "$out/site.css" --minify
 test -s "$out/app.js"
 grep -q 'webgl2' "$out/app.js"
 echo "Bundled Liquid Glass UI $(git -C "$kit" rev-parse --short HEAD) locally"
+# Android loads one self-contained document. No initial HTTPS request or
+# intercepted navigation is required, even with network loading disabled.
+python3 - "$out" <<'PY'
+from pathlib import Path
+import sys,base64,hashlib
+root=Path(sys.argv[1])
+html=(root/'index.html').read_text()
+css=(root/'site.css').read_text()
+js=(root/'app.js').read_text()
+assert '</script' not in js.lower() and '</style' not in css.lower()
+sri=base64.b64encode(hashlib.sha256(js.encode()).digest()).decode()
+html=html.replace("script-src 'self'","script-src 'sha256-"+sri+"'")
+html=html.replace('<link rel="stylesheet" href="./site.css">','<style>'+css+'</style>')
+html=html.replace('<script defer src="./app.js"></script>','<script>'+js+'</script>')
+assert 'src="./' not in html and len(html.encode())<900000
+(root/'index.html').write_text(html)
+(root/'app.js').unlink()
+(root/'site.css').unlink()
+PY

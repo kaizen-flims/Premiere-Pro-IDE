@@ -339,7 +339,7 @@ sub(s / "ListenTogetherScreen.kt",".background(MaterialTheme.colorScheme.surface
 import textwrap
 # Use the original WebGL widgets only where their full host is in the viewport.
 shutil.copyfile(root / "KitView.kt", c / "KitView.kt")
-for asset in ("index.html","app.js","site.css"):
+for asset in ("index.html","notices/Liquid-Glass-UI.txt"):
     if not (project / "app/src/main/assets/glass" / asset).is_file():
         raise SystemExit("Run webglass/build.sh before patching glass")
 

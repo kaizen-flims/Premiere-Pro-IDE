@@ -1,4 +1,5 @@
 """Exercise the local debug build on a fresh Android CI emulator using synthetic offline data."""
+import os
 import json
 import re
 import subprocess
@@ -90,10 +91,27 @@ time.sleep(10)
 pid=shell("pidof",APP)
 assert pid
 screen("01-home")
+mode=os.getenv("SCENARIO","reel")
+def renderer(control):
+    status=shell("logcat -d -s PodiumGlass:D")
+    print(status,flush=True)
+    assert "ready "+control in status, ("Renderer inactive",control)
+if mode=="navigation":
+    renderer("dock")
+    find("Library",True,(480,1480))
+    time.sleep(3)
+    screen("08-library")
+    changed("01-home","08-library")
+    find("Switch account",True,(646,137))
+    time.sleep(3)
+    screen("09-settings")
+    changed("08-library","09-settings")
+    print("Passed original WebGL dock and navigation to Library and settings",flush=True)
+    raise SystemExit
 find("Open Encore",True)
-time.sleep(4)
+time.sleep(8)
 screen("02-dashboard")
-print(shell("logcat -d -s PodiumGlass:D"),flush=True)
+renderer("hero")
 find("Highlight Reel",True,(360,765))
 time.sleep(2)
 screen("03-welcome")
@@ -121,12 +139,4 @@ shell("input keyevent KEYCODE_BACK")
 time.sleep(2)
 screen("07-return")
 find("Open Encore")
-find("Library",True,(480,1480))
-time.sleep(2)
-screen("08-library")
-changed("07-return","08-library")
-find("Switch account",True,(646,137))
-time.sleep(2)
-screen("09-settings")
-changed("08-library","09-settings")
-print("Passed Home, dashboard, highlight paging, hold, share picker, return, library and settings",flush=True)
+print("Passed original WebGL hero, Home, dashboard, manual paging, hold, share picker and return",flush=True)

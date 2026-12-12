@@ -5,15 +5,15 @@
 html, body, #root { margin:0; overflow:hidden; width:100%; height:100%; background:transparent; font-family:system-ui,sans-serif; }
 body { -webkit-user-select:none; -webkit-tap-highlight-color:transparent; overscroll-behavior:none; }
 #root { display:grid; place-items:center; }
-.dock { display:flex; width:100%; height:100%; padding:4px; align-items:stretch; border-radius:999px; touch-action:none; }
-.dock button { display:flex; flex-direction:column; flex:1 1 0; justify-content:center; align-items:center; position:relative; min-width:0; gap:2px; font:600 clamp(9px,3.1vw,12px)/1.12 system-ui; color:#505055; }
+.dock { display:flex; width:calc(100% - 32px); height:calc(100% - 44px); padding:4px; align-items:stretch; border-radius:999px; touch-action:none; }
+.dock button { display:flex; flex-direction:column; flex:1 1 0; justify-content:center; align-items:center; position:relative; min-width:0; gap:2px; font:600 clamp(9px,calc((100vw - 32px)*.031),12px)/1.12 system-ui; color:#505055; }
 .dark .dock button { color:#c3c3c8 }
 .dock button[aria-selected="true"] {color:#ec3941}
 .dock[data-glass-moving] [data-glass-highlight] {opacity:0}
 .dock[data-glass-traveling] button {color:#505055}
 .dark .dock[data-glass-traveling] button {color:#c3c3c8}
 .dock .tab-text {position:relative; z-index:20; max-width:100%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap}
-.dock svg {position:relative; z-index:20; width:min(25px,41vh); height:min(25px,41vh)}
+.dock svg {position:relative; z-index:20; width:min(25px,calc((100vh - 44px)*.41)); height:min(25px,calc((100vh - 44px)*.41))}
 .segment {width:100%;height:100%;background:transparent!important;display:flex}
 .segment [role=radio] {height:100%;min-width:0;flex:1;padding-inline:5px;font-size:13px}
 .hero {height:100%;width:100%;position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4.4vw;overflow:hidden;background:#ff990d;color:#fff;touch-action:pan-y;}

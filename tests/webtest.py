@@ -11,8 +11,8 @@ server=ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,dire
 Thread(target=server.serve_forever,daemon=True).start()
 with sync_playwright() as p:
     chrome=p.chromium.launch(executable_path=sys.argv[2],args=["--enable-unsafe-swiftshader","--use-angle=swiftshader","--no-sandbox"])
-    for kind,height,items in [('button',56,['Next']),('dock',62,['Home','Explore','Radio','Library','Search']),('hero',322,['Encore your year in music.','Highlight Reel']),('tabs',38,['Albums','Songs','Artists']),('range',58,['Volume']),('switch',52,['Motion'])]:
-        page=chrome.new_page(viewport={'width':322,'height':height},device_scale_factor=2,has_touch=True,is_mobile=True)
+    for kind,height,items in [('button',56,['Next']),('dock',106,['Home','Explore','Radio','Library','Search']),('hero',322,['Encore your year in music.','Highlight Reel']),('tabs',38,['Albums','Songs','Artists']),('range',58,['Volume']),('switch',52,['Motion'])]:
+        page=chrome.new_page(viewport={'width':354 if kind=='dock' else 322,'height':height},device_scale_factor=2,has_touch=True,is_mobile=True)
         logs=[]
         page.on("console",lambda msg:logs.append(msg.text[:280]))
         page.on("pageerror",lambda msg:logs.append(str(msg)[:280]))

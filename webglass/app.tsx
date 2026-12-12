@@ -18,7 +18,13 @@ type Props = {
   max:number
   step:number
 }
-const tell=(msg:string)=>console.info('PodiumGlass/'+msg)
+let channel: MessagePort | undefined
+const tell=(msg:string)=>channel ? channel.postMessage(msg) : console.info('PodiumGlass/'+msg)
+window.addEventListener('message',e=>{
+  if(channel || e.data!=='podium' || e.ports.length!==1 || window.top!==window)return
+  channel=e.ports[0]
+  tell('mounted')
+})
 const root=createRoot(document.getElementById('root')!)
 const paths=[
   'M2 11 12 2l10 9v10a1 1 0 0 1-1 1h-6v-8H9v8H3a1 1 0 0 1-1-1Z',
