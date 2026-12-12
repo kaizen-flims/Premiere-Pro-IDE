@@ -26,6 +26,17 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
+      - uses: actions/checkout@v4
+        with:
+          repository: bilalgursen/liquid-glass
+          ref: ce60ac1563d41a28db965233eeb793e6608b7774
+          path: kit-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Bundle the original WebGL2 kit offline
+        run: bash webglass/build.sh kit-source android
       - name: Apply release overlays
         run: |
           sdkmanager --install "platforms;android-37.0" "cmake;3.22.1" "ndk;27.2.12479018"

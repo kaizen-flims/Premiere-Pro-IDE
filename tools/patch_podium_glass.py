@@ -48,6 +48,7 @@ sub(activity, "                val appBackdrop = rememberLayerBackdrop(onDraw = 
                 val defaultPress = androidx.compose.foundation.LocalIndication.current""")
 sub(activity, "                    LocalAppBackdrop provides appBackdrop,", """                    LocalAppBackdrop provides appBackdrop,
                     LocalPodiumMaterial provides material,
+                    LocalGlassWidget provides { spec, bounds, action, native -> KitControl(spec,bounds,action,native) },
                     androidx.compose.foundation.LocalIndication provides (if (material.motion) PodiumPress else defaultPress),""")
 sub(activity, """                        appBackdrop = appBackdrop,
                     )
@@ -335,6 +336,78 @@ sub(onboarding, ".background(Color.White.copy(alpha = 0.16f))\n            .clic
 sub(s / "ListenTogetherScreen.kt",".background(MaterialTheme.colorScheme.surfaceVariant, CODE_CELL_SHAPE)",
     ".podiumFill(CODE_CELL_SHAPE,MaterialTheme.colorScheme.surfaceVariant)")
 
+import textwrap
+# Use the original WebGL widgets only where their full host is in the viewport.
+shutil.copyfile(root / "KitView.kt", c / "KitView.kt")
+for asset in ("index.html","app.js","site.css"):
+    if not (project / "app/src/main/assets/glass" / asset).is_file():
+        raise SystemExit("Run webglass/build.sh before patching glass")
+
+nav = c / "GlassNavBar.kt"
+sub(nav,"    FloatingTabBar(\n","""    androidx.compose.runtime.CompositionLocalProvider(LocalDockLabels provides tabs.map { it.label }) {
+    FloatingTabBar(
+""")
+ending = """                tab(key = index, icon = icon, title = title, onClick = onClick)
+            }
+        }
+    }"""
+sub(nav,ending,ending+"\n    }")
+bar = c / "floatingtabbar/FloatingTabBar.kt"
+sub(bar,"    val showPill = selectedTabIndex >= 0 && tabWidthPx > 0f","""    val showPill = selectedTabIndex >= 0 && tabWidthPx > 0f
+    val webLabels = LocalDockLabels.current
+    var webReady by remember { mutableStateOf(false) }
+    val webEligible = webLabels.size == tabCount && tabCount == 5 && selectedTabIndex >= 0
+    val useWeb = webEligible && webReady""")
+sub(bar,"if (showPill && (!glassPill","if (!useWeb && showPill && (!glassPill")
+sub(bar,"                        .onSizeChanged { rowSize = it }","""                        .onSizeChanged { rowSize = it }
+                        .then(if (useWeb) Modifier.graphicsLayer { alpha=0f }.clearAndSetSemantics {} else Modifier)""")
+sub(bar,"        if (glassPill && showPill && !pill.isFlat) {","""        if (webEligible) {
+            KitSurface(KitSpec("dock",webLabels,selectedTabIndex.toFloat()),
+                Modifier.matchParentSize(), { webReady = it }) { index ->
+                tabs.getOrNull(index.toInt())?.onClick?.invoke()
+            }
+        }
+        if (!useWeb && glassPill && showPill && !pill.isFlat) {""")
+
+# Retain the Compose implementation for scrolling, unavailable and large-text options.
+raw = tabs.read_text()
+i = raw.index("        Box(\n",raw.index("val scrolls ="))
+k = raw.index("\n    }\n}",i)
+tabs.write_text(raw[:i]+"""        val native: @Composable () -> Unit = {
+"""+textwrap.indent(raw[i:k],"    ")+"""
+        }
+        val widget = LocalGlassWidget.current
+        if (widget != null && liquid && !scrolls && enabled && disabled.isEmpty() && selected != null) {
+            widget(KitSpec("tabs",options,selected.toFloat()), Modifier.fillMaxWidth().height(38.dp), {
+                if (it.toInt() != selected) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(it.toInt())
+                }
+            }, native)
+        } else native()"""+raw[k:])
+
+raw = settings.read_text()
+i = raw.index("        val touch = androidx.compose.runtime.remember",raw.index("fun SliderRow("))
+end = "            modifier = Modifier.padding(start = ICON_SIZE + ICON_GAP),\n        )"
+k = raw.index(end,i)+len(end)
+settings.write_text(raw[:i]+"""        val divisions = if (steps > 0) steps+1 else 1000
+        KitControl(KitSpec("range",listOf(title),sliderValue,valueRange.start,valueRange.endInclusive,
+                (valueRange.endInclusive - valueRange.start)/divisions),
+            Modifier.padding(start = ICON_SIZE + ICON_GAP).fillMaxWidth().height(56.dp),
+            { onSliderValue(it.coerceIn(valueRange)) }) {
+"""+textwrap.indent(raw[i:k].replace(end,"        )"),"    ")+"""
+        }"""+raw[k:])
+sub(settings,"checked = liquidGlass,","web = true,\n                            checked = liquidGlass,")
+sub(switch,"    enabled: Boolean = true,","    enabled: Boolean = true,\n    web: Boolean = false,")
+sub(switch,"    val dark = MaterialTheme.colorScheme.background", """    if (web && enabled && onCheckedChange != null && LocalPodiumMaterial.current.motion) {
+        KitControl(KitSpec("switch", emptyList(), if (checked) 1f else 0f),
+            modifier.size(86.dp,52.dp), { onCheckedChange(it==1f) }) {
+            IosSwitch(checked,onCheckedChange,enabled=enabled)
+        }
+        return
+    }
+    val dark = MaterialTheme.colorScheme.background""")
+
 # Install modifiers on the pinned Material calls without changing callbacks,
 # validation, hit targets, multi-line lambdas or trailing content. Only named
 # 'modifier' arguments at call depth one are candidates.
@@ -431,14 +504,17 @@ for file in [activity,*u.rglob("*.kt"),*j.rglob("*.kt")]:
     imports = set()
     for name in ["podiumFacet","podiumTouch","podiumFill","podiumEnter","PodiumOpen","LocalPodiumMaterial",
                  "PodiumCurve","PodiumMaterial","podiumInput","podiumLens","podiumKnob","PodiumNotice",
-                 "PodiumPress","podiumNoticeInset","rememberPodiumLift"]:
+                 "PodiumPress","podiumNoticeInset","rememberPodiumLift","LocalGlassWidget","KitControl","KitSpec","KitSurface","LocalDockLabels"]:
         if re.search(r"\b"+name+r"\b",data) and "package com.music.bitchord.ui.components\n" not in data:
             imports.add("com.music.bitchord.ui.components."+name)
     if file == settings:
         imports.add("androidx.compose.animation.animateContentSize")
     if file == activity:
         imports.add("com.music.bitchord.ui.components.liquidGlass")
+    if file == bar:
+        imports.update(["androidx.compose.ui.semantics.clearAndSetSemantics","androidx.compose.runtime.mutableStateOf"])
     if file == tabs:
+        imports.add("androidx.compose.foundation.layout.height")
         imports.add("androidx.compose.ui.graphics.graphicsLayer")
     if file == shared / "SourceQualityBadge.kt":
         imports.add("androidx.compose.foundation.layout.padding")

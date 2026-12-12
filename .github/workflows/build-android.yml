@@ -138,6 +138,17 @@ jobs:
       - name: Install PodiumAir Cloud accounts and sync
         run: python3 tools/patch_podium_cloud.py android
 
+      - uses: actions/checkout@v4
+        with:
+          repository: bilalgursen/liquid-glass
+          ref: ce60ac1563d41a28db965233eeb793e6608b7774
+          path: kit-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Bundle the original WebGL2 kit offline
+        run: bash webglass/build.sh kit-source android
       - name: Install native glass and motion
         run: python3 tools/patch_podium_glass.py android
 
@@ -178,7 +189,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Podium Air 2.1.13 with Podium Encore 26
+      - name: Build Podium Air 2.1.14 with Podium Encore 26
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -193,17 +204,17 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='18' versionName='2.1.13'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='19' versionName='2.1.14'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.13.apk
-          ls -lh Podium-Air-v2.1.13.apk
+          cp "$APK" Podium-Air-v2.1.14.apk
+          ls -lh Podium-Air-v2.1.14.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.13
-          path: Podium-Air-v2.1.13.apk
+          name: Podium-Air-v2.1.14
+          path: Podium-Air-v2.1.14.apk
           if-no-files-found: error
           retention-days: 14

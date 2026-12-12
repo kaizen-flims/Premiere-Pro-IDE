@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Produce a network-independent Android asset pack. The upstream kit is read-only.
+set -euo pipefail
+kit=$(realpath "$1")
+out=$(realpath -m "$2/app/src/main/assets/glass")
+test "$(git -C "$kit" rev-parse HEAD:src/components/liquid-glass)" = ac593238d42c0c2d84bfa25505f03e3df54825b4
+base=$(cd "$(dirname "$0")" && pwd)
+temp=$(mktemp -d)
+trap 'rm -rf "$temp"' EXIT
+cp "$base"/{package*.json,index.html,site.css,app.tsx} "$temp/"
+cp -R "$kit/src/components/liquid-glass" "$temp/kit"
+diff -qr "$kit/src/components/liquid-glass" "$temp/kit"
+cd "$temp"
+npm ci --ignore-scripts --no-fund --no-audit
+mkdir -p "$out/notices"
+cp index.html "$out/"
+cp "$kit/LICENSE" "$out/notices/Liquid-Glass-UI.txt"
+for dep in react react-dom scheduler @ui-sdk/react @ui-sdk/core tailwindcss; do
+  cp "node_modules/$dep/LICENSE" "$out/notices/$(basename "$(dirname "$dep")")-$(basename "$dep").txt"
+done
+node_modules/.bin/esbuild app.tsx --bundle --minify --target=chrome111 --jsx=automatic --legal-comments=inline '--define:process.env.NODE_ENV="production"' --outfile="$out/app.js"
+node_modules/.bin/tailwindcss -i site.css -o "$out/site.css" --minify
+test -s "$out/app.js"
+grep -q 'webgl2' "$out/app.js"
+echo "Bundled Liquid Glass UI $(git -C "$kit" rev-parse --short HEAD) locally"

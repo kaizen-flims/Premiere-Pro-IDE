@@ -13,7 +13,7 @@ out.mkdir(exist_ok=True)
 
 
 def adb(*args, data=None):
-    return subprocess.check_output(["adb", "-e", *map(str,args)], input=data, timeout=60)
+    return subprocess.check_output(["adb", "-e", *map(str,args)], input=data, timeout=20)
 
 
 def shell(*args):
@@ -93,7 +93,8 @@ screen("01-home")
 find("Open Encore",True)
 time.sleep(4)
 screen("02-dashboard")
-find("Highlight Reel",True)
+print(shell("logcat -d -s PodiumGlass:D"),flush=True)
+find("Highlight Reel",True,(360,765))
 time.sleep(2)
 screen("03-welcome")
 changed("02-dashboard","03-welcome")

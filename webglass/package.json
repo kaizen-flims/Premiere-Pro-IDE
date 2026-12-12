@@ -1,0 +1,14 @@
+{
+  "name": "podium-glass-assets",
+  "version": "1.0.0",
+  "dependencies": {
+    "@tailwindcss/cli": "4.3.3",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
+    "esbuild": "0.27.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "tailwindcss": "4.3.3"
+  },
+  "private": true
+}

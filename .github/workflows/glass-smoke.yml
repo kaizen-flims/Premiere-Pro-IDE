@@ -26,6 +26,17 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
+      - uses: actions/checkout@v4
+        with:
+          repository: bilalgursen/liquid-glass
+          ref: ce60ac1563d41a28db965233eeb793e6608b7774
+          path: kit-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Bundle the original WebGL2 kit offline
+        run: bash webglass/build.sh kit-source android
       - name: Build disposable emulator APK
         run: |
           sdkmanager --install "platforms;android-37.0" "cmake;3.22.1" "ndk;27.2.12479018"
@@ -75,7 +86,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x smoke
           "$ANDROID_HOME/emulator/emulator" @smoke -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -feature -Vulkan -memory 4096 -cores 4 > "$RUNNER_TEMP/emu.log" 2>&1 &
           emupid=$!
-          trap 'tail -20 "$RUNNER_TEMP/emu.log"; timeout 5 adb -e emu kill || true' EXIT
+          trap 'timeout 6 adb -e logcat -d -s PodiumGlass:D || true; tail -20 "$RUNNER_TEMP/emu.log"; timeout 5 adb -e emu kill || true' EXIT
           sleep 6
           kill -0 "$emupid" || { tail -45 "$RUNNER_TEMP/emu.log"; exit 1; }
           timeout 180 adb -e wait-for-device || { tail -30 "$RUNNER_TEMP/emu.log"; exit 1; }
