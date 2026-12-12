@@ -6,7 +6,7 @@ This repository is the reusable Android build station for **Podium Air**. The of
 
 1. Implement the app-specific overlay and build changes here.
 2. The Podium Air repository calls `.github/workflows/build-android.yml` in this repository.
-3. The reusable workflow checks out the pinned **BitChord v1.10.1** Android source, applies the Podium Air identity and compatibility overlays, then installs the Podium-native **Encore 26** experience.
+3. The reusable workflow checks out the pinned **BitChord v1.10.1** Android source, applies the Podium Air identity and compatibility overlays, then installs **Encore 26** and **PodiumAir Cloud**.
 4. It builds and verifies one signed universal production APK.
 5. The caller workflow in **Podium-Air** uploads the signed APK artifact for device testing.
 
@@ -14,7 +14,7 @@ The workflow is deliberately a signed release build, not a debug APK. It does no
 
 ## Encore 26
 
-The Home card opens a native Compose dashboard with a shared title transition, year and month charts, listening milestones, an animated vertical Highlight Reel and selectable PNG or silent H.264 exports. The reel plays available track clips using the app's existing audio decks. The selected period stays fixed while the reel is running.
+The Home card opens a native Compose dashboard with a shared title transition, year and month charts, listening milestones, a manually paged vertical Highlight Reel and selectable PNG or silent H.264 exports. The reel plays available track clips using the app's existing audio decks. The selected period stays fixed while the reel is running.
 
 The overlay in `encore26/` reads Podium Air's listening history. Older monthly JSON files default to an empty playlist list. Future samples count playlist listening only when the player identifies an explicit playlist context. Genres depend on available artist metadata. The ordinary Library Replay, backups, signing identity and app package are retained.
 
@@ -30,4 +30,12 @@ See [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) for upstream attribution and licens
 
 ## Output
 
-The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.11.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
+The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.12.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
+
+## PodiumAir Cloud
+
+Open Settings → Backup and Restore → PodiumAir Cloud. Create an account or sign in with a username and password. Save both in a password manager. These accounts have no email recovery. The app can also delete the account after password confirmation. Existing Drive files stay in Drive. First sync uses the local history on this phone.
+
+The overlay replaces Google Drive authorization and transport. The worker and navigation class names remain stable for upgrades. Each device uploads compressed monthly listening data and a manifest with selected playback and appearance settings. The per-account cap is 20 MiB of compressed data, 512 files and 4 MiB per file. Backups are access-controlled by Supabase Auth and row-level security. The server can read them. Credentials, network preferences and music downloads are outside the backup. The app keeps the refresh token in a Keystore-encrypted file excluded from Android backups.
+
+The SQL migration and registration function live in `supabase/`. For an independent deployment use your own project URL and publishable key in CloudApi and the registration function. Configure the function for pre-login requests with its own public client key check and registration limits. The function limits administrative account creation to a synthetic username domain. Account deletion requires fresh password authentication. Only the function may use the server-side service role.

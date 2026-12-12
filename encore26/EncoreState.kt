@@ -123,3 +123,17 @@ internal class Highlights(val year: ReplayYearData, val month: YearMonth?) {
         return candidate ?: song?.song
     }
 }
+
+internal const val OPEN_MS = 5_000
+
+// The backdrop fills first. The header and dashboard settle in overlapping
+// windows of the same reversible clock, with no hard cut between phases.
+internal fun openingStep(time: Float, start: Float, end: Float): Float {
+    val x = ((time - start) / (end - start)).coerceIn(0f, 1f)
+    return x*x*(3f-2f*x)
+}
+
+internal fun dashboardReveal(time: Float) = openingStep(time,.56f,1f)
+
+internal fun revealFrame(current: Float, deltaNs: Long, scene: Moment): Float =
+    (current + deltaNs.coerceIn(0L,100_000_000L)/1_000_000f/scene.durationMs).coerceIn(0f,1f)

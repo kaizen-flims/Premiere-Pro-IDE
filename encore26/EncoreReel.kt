@@ -2,7 +2,7 @@ package com.music.bitchord.ui.replay.year
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -35,7 +35,6 @@ import com.music.bitchord.ui.replay.loadBitmap
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlin.math.abs
 
 @Composable
 private fun Control(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit) {
@@ -85,25 +84,30 @@ private fun Playback(h: Highlights, renderer: EncoreRenderer, loaded: () -> Int,
     DisposableEffect(player) { onDispose { player.release() } }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val reduced by AppSettings.reduceAnimation.collectAsState()
-    var index by remember { mutableIntStateOf(-1) }
-    var progress by remember { mutableFloatStateOf(0f) }
+    // Welcome, one page per highlight, then a handoff to the share picker.
+    // Only a gesture or an explicit button press can turn a page.
+    val pager = rememberPagerState(pageCount = { h.scenes.size + 2 })
+    val index = pager.settledPage - 1
+    val scene = h.scenes.getOrNull(index)
+    val frames = remember(h) { h.scenes.map { mutableFloatStateOf(0f) } }
     var muted by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
-    var dragging by remember { mutableStateOf(false) }
-    var paused by remember { mutableStateOf(false) }
-    var drag by remember { mutableFloatStateOf(0f) }
-    val scene = h.scenes.getOrNull(index)
-    val stopped = held || paused || dragging || sharing || !lifecycle.isAtLeast(Lifecycle.State.STARTED)
-    fun go(target: Int) {
-        paused = false
-        drag = 0f
-        progress = 0f
-        if (target > h.scenes.lastIndex) {
-            index = -1
-            onShare(Moment.YEAR)
-        } else index = target.coerceAtLeast(-1)
+    var paused by remember(index) { mutableStateOf(false) }
+    val stopped = held || paused || pager.isScrollInProgress || sharing ||
+        !lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    fun next() {
+        if (pager.isScrollInProgress || sharing) return
+        val target = (pager.settledPage+1).coerceAtMost(pager.pageCount-1)
+        scope.launch {
+            if (reduced) pager.scrollToPage(target) else pager.animateScrollToPage(target)
+        }
     }
-    val navigate by rememberUpdatedState<(Int) -> Unit> { delta -> go(index + delta) }
+    LaunchedEffect(index) {
+        if (index == h.scenes.size) {
+            onShare(Moment.YEAR)
+            pager.scrollToPage(h.scenes.size)
+        }
+    }
     LaunchedEffect(h) {
         val gate = Semaphore(2)
         h.scenes.mapNotNull { h.clip(it) }.distinctBy { it.videoId }.forEach { song ->
@@ -121,48 +125,36 @@ private fun Playback(h: Highlights, renderer: EncoreRenderer, loaded: () -> Int,
         delay(700)
         player.prime(clip(h.scenes.getOrNull(index+1)))
     }
-    LaunchedEffect(index,stopped) {
-        if (scene == null || stopped) return@LaunchedEffect
+    LaunchedEffect(index,stopped,reduced) {
+        if (scene == null || stopped || reduced) return@LaunchedEffect
+        val frame = frames[index]
         var last = withFrameNanos { it }
-        while (progress < 1f) {
+        while (frame.floatValue < 1f) {
             val now = withFrameNanos { it }
-            progress = (progress + (now-last)/1_000_000f/scene.durationMs).coerceAtMost(1f)
+            frame.floatValue = revealFrame(frame.floatValue,now-last,scene)
             last = now
         }
-        go(index+1)
+        // Hold the fully readable frame indefinitely. Keep the page position
+        // and reveal frame when the user swipes back or closes the share view.
     }
     Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = scene?.title ?: "Welcome to Encore" }
-            .pointerInput(sharing) {
-                if (!sharing) detectTapGestures(
-                    onPress = { held = true; try { tryAwaitRelease() } finally { held = false } },
-                    onTap = { if (index < 0) navigate(1) else paused = !paused })
-            }.pointerInput(sharing) {
-                if (!sharing) detectVerticalDragGestures(
-                    onDragStart = { dragging = true },
-                    onVerticalDrag = { change, dy ->
-                        change.consume()
-                        drag = (drag+dy/size.height.coerceAtLeast(1)).coerceIn(-1f,1f)
-                    },
-                    onDragEnd = {
-                        if (abs(drag) > .14f) navigate(if (drag < 0) 1 else -1)
-                        drag = 0f
-                        dragging = false
-                    },
-                    onDragCancel = { drag = 0f; dragging = false })
-            }) {
-            loaded() // Observe new art even when the clock is held.
-            val canvas = drawContext.canvas.nativeCanvas
-            val shift = if (reduced) 0f else drag * size.height
-            canvas.save()
-            canvas.translate(0f, shift)
-            renderer.draw(canvas,size.width,size.height,scene,if (reduced) .95f else progress)
-            canvas.restore()
-            if (shift != 0f) {
-                canvas.save()
-                canvas.translate(0f,shift + if (shift < 0f) size.height else -size.height)
-                renderer.draw(canvas,size.width,size.height,h.scenes.getOrNull(index+if (shift < 0) 1 else -1),0f)
-                canvas.restore()
+        VerticalPager(state = pager, userScrollEnabled = !sharing, modifier = Modifier.fillMaxSize()) { page ->
+            val pageScene = h.scenes.getOrNull(page-1)
+            if (page == h.scenes.size + 1) {
+                Box(Modifier.fillMaxSize().background(ink),contentAlignment = Alignment.Center) {
+                    Label("Share your highlights",25f)
+                }
+            } else {
+                Canvas(Modifier.fillMaxSize().semantics { contentDescription = pageScene?.title ?: "Welcome to Encore" }
+                    .pointerInput(page,sharing,index) {
+                        if (!sharing) detectTapGestures(
+                            onPress = { held = true; try { tryAwaitRelease() } finally { held = false } },
+                            onTap = { if (page == 0) next() else paused = !paused })
+                    }) {
+                    loaded()
+                    val t = if (reduced) .95f else frames.getOrNull(page-1)?.floatValue ?: 0f
+                    renderer.draw(drawContext.canvas.nativeCanvas,size.width,size.height,pageScene,t)
+                }
             }
         }
         if (scene != null) {
@@ -179,10 +171,13 @@ private fun Playback(h: Highlights, renderer: EncoreRenderer, loaded: () -> Int,
             }
             if (paused) Control(Icons.Rounded.PlayArrow,"Resume",Modifier.align(Alignment.Center)) { paused = false }
         }
-        Column(Modifier.align(Alignment.BottomCenter).clickable(onClickLabel="Next") { go(index+1) }.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            if (scene == null) Label("Get Started", 16f)
-            Icon(Icons.Rounded.KeyboardArrowDown, "Next", Modifier.size(26.dp), tint = Color.White)
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom=14.dp)
+            .clip(CircleShape).background(glass).clickable(onClickLabel = "Next", onClick = ::next)
+            .padding(horizontal=14.dp,vertical=9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.KeyboardArrowUp,null,Modifier.size(18.dp),tint=Color.White)
+            Spacer(Modifier.width(4.dp))
+            Label(if (scene == Moment.OUTRO) "Swipe up to share" else "Swipe up",13f)
+
         }
     }
 }

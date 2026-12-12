@@ -129,11 +129,14 @@ jobs:
       - name: Apply Podium Air identity
         run: python3 tools/rebrand_android.py android branding
 
-      - name: Apply deep branding and Drive compatibility fixes
+      - name: Apply app branding and local backup compatibility
         run: python3 tools/patch_podium_air_identity.py android
 
       - name: Install Podium-native Encore ’26 dashboard and reel
         run: python3 tools/patch_podium_encore26.py android
+
+      - name: Install PodiumAir Cloud accounts and sync
+        run: python3 tools/patch_podium_cloud.py android
 
       - name: Verify Podium Air SVG branding assets
         run: |
@@ -153,9 +156,6 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > podium-release.jks
           test -s podium-release.jks || { echo "::error::Decoded signing keystore is empty."; exit 1; }
           keytool -list -keystore podium-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
-          SHA1="$(keytool -list -v -keystore podium-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | grep -m 1 'SHA1:' | sed 's/.*SHA1: //')"
-          test -n "$SHA1" || { echo "::error::Could not derive release signing SHA-1."; exit 1; }
-          echo "Podium Air Google Drive OAuth Android client: package=com.podium.air SHA-1=$SHA1"
           keytool -certreq -alias "$KEY_ALIAS" -keystore podium-release.jks -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -file "$RUNNER_TEMP/podium-signing-check.csr" >/dev/null
           rm -f "$RUNNER_TEMP/podium-signing-check.csr"
           {
@@ -175,7 +175,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Podium Air 2.1.11 with Podium Encore 26
+      - name: Build Podium Air 2.1.12 with Podium Encore 26
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -190,17 +190,17 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='16' versionName='2.1.11'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='17' versionName='2.1.12'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.11.apk
-          ls -lh Podium-Air-v2.1.11.apk
+          cp "$APK" Podium-Air-v2.1.12.apk
+          ls -lh Podium-Air-v2.1.12.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.11
-          path: Podium-Air-v2.1.11.apk
+          name: Podium-Air-v2.1.12
+          path: Podium-Air-v2.1.12.apk
           if-no-files-found: error
           retention-days: 14

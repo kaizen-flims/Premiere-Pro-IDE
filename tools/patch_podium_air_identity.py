@@ -60,66 +60,6 @@ replace_exact(
     'private const val APP_TAG = "podium-air"\n    private const val LEGACY_APP_TAG = "bitchord"',
 )
 
-# Rebrand Drive's private preference file but migrate existing account/device
-# settings, including the active device ID and sync schedule, on first launch.
-drive_backup = "app/src/main/java/com/music/bitchord/data/backup/DriveBackup.kt"
-replace_exact(
-    drive_backup,
-    '    private const val PREFS = "bitchord_drive_backup"\n',
-    '    private const val PREFS = "podium_air_drive_backup"\n'
-    '    private const val LEGACY_PREFS = "bitchord_drive_backup"\n'
-    '    private const val PREFS_MIGRATION_DONE = "legacy_prefs_migrated"\n',
-)
-replace_exact(
-    drive_backup,
-    '        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)\n'
-    '        _settings.value = read()',
-    '        val currentPrefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)\n'
-    '        if (!currentPrefs.getBoolean(PREFS_MIGRATION_DONE, false)) {\n'
-    '            val legacyPrefs = app.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)\n'
-    '            val currentKeys = currentPrefs.all.keys\n'
-    '            currentPrefs.edit(commit = true) {\n'
-    '                legacyPrefs.all.forEach { (key, value) ->\n'
-    '                    if (key !in currentKeys) {\n'
-    '                        when (value) {\n'
-    '                            is String -> putString(key, value)\n'
-    '                            is Boolean -> putBoolean(key, value)\n'
-    '                            is Int -> putInt(key, value)\n'
-    '                            is Long -> putLong(key, value)\n'
-    '                            is Float -> putFloat(key, value)\n'
-    '                            is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toMutableSet())\n'
-    '                        }\n'
-    '                    }\n'
-    '                }\n'
-    '                putBoolean(PREFS_MIGRATION_DONE, true)\n'
-    '            }\n'
-    '        }\n'
-    '        prefs = currentPrefs\n'
-    '        _settings.value = read()',
-)
-
-# Keep both old and new Drive preference files excluded from Android Auto
-# Backup/device transfer. Drive grants and device identity remain local.
-for relative, expected in [
-    ("app/src/main/res/xml/backup_rules.xml", 1),
-    ("app/src/main/res/xml/data_extraction_rules.xml", 2),
-]:
-    replace_exact(
-        relative,
-        'path="bitchord_drive_backup.xml" />',
-        'path="bitchord_drive_backup.xml" />\n'
-        '        <exclude domain="sharedpref" path="podium_air_drive_backup.xml" />',
-        expected=expected,
-    )
-    ET.parse(project / relative)
-
-# The old Drive filename is a read-only compatibility identifier.
-replace_exact(
-    "app/src/main/java/com/music/bitchord/data/backup/DriveApi.kt",
-    "What BitChord asks of Google Drive",
-    "What Podium Air asks of Google Drive",
-)
-
 # Rebrand app-owned diagnostics and exported Replay file names/locations.
 replace_exact(
     "app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt",
@@ -168,34 +108,6 @@ replace_exact(
     'android:name=".PodiumAirApplication"',
 )
 
-# Give the common Google OAuth DEVELOPER_ERROR a useful diagnosis.
-screen = "app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt"
-replace_exact(
-    screen,
-    '    val available = remember { DriveAuth.available(context) }\n',
-    '    val available = remember { DriveAuth.available(context) }\n'
-    '    fun driveErrorMessage(error: Exception): String =\n'
-    '        if (error is ApiException && error.statusCode == CommonStatusCodes.DEVELOPER_ERROR) {\n'
-    '            context.getString(R.string.drive_oauth_setup_required)\n'
-    '        } else {\n'
-    '            error.message ?: context.getString(R.string.unknown_error)\n'
-    '        }\n',
-)
-
-replace_exact(
-    screen,
-    'connectError = e.message ?: context.getString(R.string.unknown_error)',
-    'connectError = driveErrorMessage(e)',
-    expected=3,
-)
-strings = project / "app/src/main/res/values/strings.xml"
-data = strings.read_text(encoding="utf-8")
-resource = """    <string name="drive_oauth_setup_required">Google Drive setup is incomplete. Register an Android OAuth client for com.podium.air with the release signing certificate SHA-1 fingerprint.</string>\n"""
-if 'name="drive_oauth_setup_required"' not in data:
-    data = data.replace("</resources>", resource + "</resources>")
-    strings.write_text(data, encoding="utf-8")
-ET.parse(strings)
-
 # Rebrand the add-on verification UI and diagnostics, while preserving its
 # existing HTTP headers, proof context and preference aliases as wire/storage IDs.
 addon = project / "app/src/main/java/com/music/bitchord/data/sources/addon/AddonAuth.kt"
@@ -230,17 +142,13 @@ replace_exact(
 # Assertions make the overlay fail closed if upstream moves these features.
 replay_year = (project / "app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt").read_text(encoding="utf-8")
 backup_text = (project / backup).read_text(encoding="utf-8")
-drive_text = (project / drive_backup).read_text(encoding="utf-8")
-screen_text = (project / screen).read_text(encoding="utf-8")
 assert 'text = "Podium Air"' in replay_year and 'text = "BitChord"' not in replay_year
 assert "podium-air-backup-" in backup_text and 'APP_TAG = "podium-air"' in backup_text
 assert 'LEGACY_APP_TAG = "bitchord"' in backup_text
 assert "file.app == APP_TAG || file.app == LEGACY_APP_TAG" in backup_text
-assert "podium_air_drive_backup" in drive_text and "LEGACY_PREFS" in drive_text
-assert "PREFS_MIGRATION_DONE" in drive_text and "drive_oauth_setup_required" in screen_text
 assert (source_root / "com/music/bitchord/PodiumAirApplication.kt").is_file()
 assert '.PodiumAirApplication' in (project / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
-print("Podium Air Replay Year, backup identity, Drive preference migration and OAuth diagnostics applied.")
+print("Podium Air Replay Year, backup identity applied.")
 
 
 # Implement the X-ray pill scanner in both navigation implementations.
