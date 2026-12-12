@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Podium Air 2.1.12 branding overlay to the pinned Android source."""
+"""Apply the Podium Air 2.1.13 branding overlay to the pinned Android source."""
 from pathlib import Path
 import re
 import shutil
@@ -12,6 +12,7 @@ settings = project / "settings.gradle.kts"
 settings.write_text("""pluginManagement {
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -20,6 +21,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         maven("https://jitpack.io")
     }
@@ -31,8 +33,8 @@ include(":shared", ":sharedUi", ":app")
 root_gradle = project / "build.gradle.kts"
 data = root_gradle.read_text(encoding="utf-8")
 for old, new in [
-    ('extra["bitchordVersionCode"] = 43', 'extra["podiumVersionCode"] = 17'),
-    ('extra["bitchordVersionName"] = "1.10.1"', 'extra["podiumVersionName"] = "2.1.12"'),
+    ('extra["bitchordVersionCode"] = 43', 'extra["podiumVersionCode"] = 18'),
+    ('extra["bitchordVersionName"] = "1.10.1"', 'extra["podiumVersionName"] = "2.1.13"'),
     ('extra["bitchordBetaSuffix"] = ""', 'extra["podiumBetaSuffix"] = ""'),
 ]:
     if old not in data:
@@ -396,8 +398,8 @@ notification.write_text(f'''<!-- Podium Air notification mark. Android renders t
 ''', encoding="utf-8")
 
 assert 'applicationId = "com.podium.air"' in app_gradle.read_text(encoding="utf-8")
-assert 'extra["podiumVersionCode"] = 17' in root_gradle.read_text(encoding="utf-8")
-assert 'extra["podiumVersionName"] = "2.1.12"' in root_gradle.read_text(encoding="utf-8")
+assert 'extra["podiumVersionCode"] = 18' in root_gradle.read_text(encoding="utf-8")
+assert 'extra["podiumVersionName"] = "2.1.13"' in root_gradle.read_text(encoding="utf-8")
 assert (icon_dir / "legacy_icon.png").is_file()
 assert (shared_drawables / "ic_logo.xml").is_file()
 assert "Podium Air $version" in (project / "app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt").read_text(encoding="utf-8")

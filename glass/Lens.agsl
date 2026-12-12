@@ -1,0 +1,30 @@
+// A shallow centre and a rounded shoulder. All distances are in the
+// downsampled layer. Refraction and dispersion die away before the centre.
+half4 main(float2 coord) {
+    float2 bounds = max(size * 0.5, float2(0.001));
+    float2 pt = coord + offset - bounds;
+    float radius = radiusAt(pt, cornerRadii);
+    float inset = max(-sdRoundedRect(pt, bounds, radius), 0.0);
+    float depth = max(0.001, min(refractionHeight, min(bounds.x, bounds.y)));
+    if (inset >= depth) return content.eval(coord);
+
+    float2 q = abs(pt) - (bounds - float2(radius));
+    float2 n = max(q, float2(0.0));
+    n = length(n) < 0.0001 ? (q.x > q.y ? float2(1,0) : float2(0,1)) : n;
+    n = sign(pt) * n / max(length(n), 0.0001);
+    n += depthEffect * 0.28 * pt / bounds;
+    n /= max(length(n), 0.0001);
+    float v = 1.0 - clamp(inset / depth,0.0,1.0);
+    float bend = v*v*(1.0 + 0.46*(1.0-v));
+    float2 ray = n * (bend * max(refractionAmount, -depth * 1.45));
+    float2 uv = coord + ray;
+    float2 split = ray * chromaticAberration * 0.065 * v;
+    half4 mid = content.eval(uv);
+    half4 glass = half4(content.eval(uv+split).r, mid.g, content.eval(uv-split).b, mid.a);
+
+    float key = dot(n,float2(-0.55,-0.835));
+    float reflection = pow(max(0.0,key), 5.0) + 0.54*pow(max(-key,0.0),8.0);
+    float shine = reflection * (0.105*bend + 0.31*smoothstep(0.83,1.0,v));
+    glass.rgb = min(glass.rgb + half3(shine)*glass.a, half3(glass.a));
+    return glass;
+}

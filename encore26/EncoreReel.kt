@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,7 +40,7 @@ import kotlinx.coroutines.sync.withPermit
 @Composable
 private fun Control(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit) {
     IconButton(onClick = click, modifier = modifier) {
-        Box(Modifier.size(36.dp).background(glass,CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).encoreLens(), contentAlignment = Alignment.Center) {
             Icon(icon,label,Modifier.size(21.dp),tint=Color.White)
         }
     }
@@ -62,7 +63,7 @@ internal fun EncoreReel(h: Highlights, reel: Boolean, share: Moment?, onShare: (
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()
+    Box(Modifier.fillMaxSize().podiumEnter(PodiumOpen.Page).background(Color.Black).safeDrawingPadding()
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
         if (reel) Playback(h, renderer, { loaded }, share != null, onShare)
         if (share != null) ShareCards(h,renderer,loaded,share)
@@ -137,15 +138,24 @@ private fun Playback(h: Highlights, renderer: EncoreRenderer, loaded: () -> Int,
         // Hold the fully readable frame indefinitely. Keep the page position
         // and reveal frame when the user swipes back or closes the share view.
     }
+    val scenes = rememberEncoreLens()
     Box(Modifier.fillMaxSize()) {
-        VerticalPager(state = pager, userScrollEnabled = !sharing, modifier = Modifier.fillMaxSize()) { page ->
+        VerticalPager(state = pager, userScrollEnabled = !sharing, modifier = Modifier.fillMaxSize().recordEncore(scenes)) { page ->
             val pageScene = h.scenes.getOrNull(page-1)
             if (page == h.scenes.size + 1) {
                 Box(Modifier.fillMaxSize().background(ink),contentAlignment = Alignment.Center) {
                     Label("Share your highlights",25f)
                 }
             } else {
-                Canvas(Modifier.fillMaxSize().semantics { contentDescription = pageScene?.title ?: "Welcome to Encore" }
+                Canvas(Modifier.fillMaxSize().graphicsLayer {
+                    if (!reduced) {
+                        val delta = (pager.currentPage-page)+pager.currentPageOffsetFraction
+                        val depth = pageScale(delta)
+                        scaleX = depth
+                        scaleY = depth
+                        alpha = (1f-kotlin.math.abs(delta)*.25f).coerceIn(.7f,1f)
+                    }
+                }.semantics { contentDescription = pageScene?.title ?: "Welcome to Encore" }
                     .pointerInput(page,sharing,index) {
                         if (!sharing) detectTapGestures(
                             onPress = { held = true; try { tryAwaitRelease() } finally { held = false } },
@@ -161,7 +171,11 @@ private fun Playback(h: Highlights, renderer: EncoreRenderer, loaded: () -> Int,
             if (scene != Moment.OUTRO) Column(Modifier.align(Alignment.CenterEnd).padding(end=7.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 h.scenes.forEach { m ->
-                    Box(Modifier.size(7.dp).background(if (m==scene) Color.White else sub.copy(.38f), CircleShape))
+                    val dot by androidx.compose.animation.core.animateDpAsState(
+                        if (m == scene) 19.dp else 6.dp,
+                        if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(.7f,500f),
+                        label="Active highlight")
+                    Box(Modifier.width(6.dp).height(dot).background(if (m==scene) Color.White else sub.copy(.38f), CircleShape))
                 }
             }
             Control(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
@@ -172,7 +186,7 @@ private fun Playback(h: Highlights, renderer: EncoreRenderer, loaded: () -> Int,
             if (paused) Control(Icons.Rounded.PlayArrow,"Resume",Modifier.align(Alignment.Center)) { paused = false }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom=14.dp)
-            .clip(CircleShape).background(glass).clickable(onClickLabel = "Next", onClick = ::next)
+            .podiumEnter(PodiumOpen.Toast).encoreLens(scenes).clickable(onClickLabel = "Next", onClick = ::next)
             .padding(horizontal=14.dp,vertical=9.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.KeyboardArrowUp,null,Modifier.size(18.dp),tint=Color.White)
             Spacer(Modifier.width(4.dp))
@@ -210,7 +224,8 @@ private fun ShareCards(h: Highlights, renderer: EncoreRenderer, loaded: Int, ini
     }
     val current = h.cards[pager.currentPage]
     val enabled = selected.isNotEmpty() && !exporting && loaded >= h.images.size
-    BoxWithConstraints(Modifier.fillMaxSize()
+    val reduced by AppSettings.reduceAnimation.collectAsState()
+    BoxWithConstraints(Modifier.fillMaxSize().podiumEnter(PodiumOpen.Sheet)
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
         .background(if (current==Moment.YEAR) Color(0xff404040)
         else Color(current.tone).copy(alpha=.95f).compositeOver(Color.Black))) {
@@ -223,7 +238,16 @@ private fun ShareCards(h: Highlights, renderer: EncoreRenderer, loaded: Int, ini
             HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = (viewport-width)/2),
                 pageSpacing = viewport*.065f, modifier = Modifier.height(width*16f/9f)) { i ->
                 val m = h.cards[i]
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).clickable(enabled = !exporting) {
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    if (!reduced) {
+                        val delta = (pager.currentPage-i)+pager.currentPageOffsetFraction
+                        val depth = 1f-(1f-pageScale(delta))*2.2f
+                        scaleX = depth
+                        scaleY = depth
+                        rotationY = (delta*8f).coerceIn(-8f,8f)
+                        cameraDistance = 20f*density
+                    }
+                }.podiumFacet(RoundedCornerShape(14.dp),false).clip(RoundedCornerShape(14.dp)).clickable(enabled = !exporting) {
                     selected = if (m in selected) selected-m else selected+m
                 }.semantics { contentDescription = m.title + if (m in selected) ", selected" else "" }) {
                     key(loaded) {
@@ -232,7 +256,7 @@ private fun ShareCards(h: Highlights, renderer: EncoreRenderer, loaded: Int, ini
                         }
                     }
                     Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).size(23.dp)
-                        .border(1.dp,Color.White,CircleShape), contentAlignment = Alignment.Center) {
+                        .encoreLens().border(1.dp,Color.White,CircleShape), contentAlignment = Alignment.Center) {
                         if (m in selected) Icon(Icons.Rounded.Check,"Selected",tint=Color.White)
                     }
                 }
@@ -243,7 +267,7 @@ private fun ShareCards(h: Highlights, renderer: EncoreRenderer, loaded: Int, ini
             if (message.isNotBlank() || loaded < h.images.size) Label(message.ifBlank { "Loading artwork…" },12f,lines=2)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(false,true).forEach { video ->
-                    Row(Modifier.clip(CircleShape).background(glass).clickable(enabled = enabled) { send(video) }
+                    Row(Modifier.encoreLens().clickable(enabled = enabled) { send(video) }
                         .padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         val tint = if (enabled) Color.White else sub.copy(.4f)
                         Icon(if (video) Icons.Rounded.Videocam else Icons.Rounded.Image,null,Modifier.size(17.dp),tint=tint)

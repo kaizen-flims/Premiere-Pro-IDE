@@ -90,9 +90,17 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
     private fun Canvas.ribbon(urls: List<String>, y: Float, height: Float, t: Float, offset: Int = 0) {
         val urlsToUse = urls.ifEmpty { h.covers }
         repeat(3) { i ->
+            val shift = 1f-rowReveal(t*2f,i,3)
             val pos = (offset+i) % urlsToUse.size.coerceAtLeast(1)
-            picture(urlsToUse.getOrNull(pos),0f,y+i*height,1080f,height+1f,
+            val direction = if ((offset+i)%2 == 0) -1f else 1f
+            val origin = y+i*height
+            save()
+            clipRect(0f,origin,1080f,origin+height+1f)
+            val zoom = 1.035f+.067f*shift
+            scale(zoom,zoom,540f,origin+height*.5f)
+            picture(urlsToUse.getOrNull(pos),direction*34f*shift,origin,1080f,height+1f,
                 .45f+.22f*sin(t*4f+i.toFloat()))
+            restore()
         }
     }
 
@@ -159,7 +167,7 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
         }
     }
 
-    private fun Canvas.summary(scene: Moment, height: Float, t: Float) {
+    private fun Canvas.summary(scene: Moment, height: Float, t: Float, settle: Float) {
         val tone = scene.tone
         drawColor(tone)
         val stats = h.stats
@@ -180,7 +188,7 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
                 if (stats.genres.isNotEmpty()) {
                     line("Your soundtrack",68f,y+59f,66f,faint)
                     stats.genres.take(3).forEachIndexed { i, g ->
-                        val top = y+92f+i*92
+                        val top = y+92f+i*92+66f*(1f-rowReveal(settle,i,3))
                         picture(g.artworkUrl,68f,top,74f,74f,radius=10f)
                         line(g.title,166f,top+59f,67f,white,false,800f)
                     }
@@ -194,7 +202,7 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
                 line(scene.title,68f,top,56f)
                 val step = minOf(112f,(height*.89f-top-60f)/rows.size)
                 rows.forEachIndexed { i, (name, artist) ->
-                    val y = top+65f+i*step
+                    val y = top+65f+i*step+step*.75f*(1f-rowReveal(settle,i,rows.size))
                     val badge = step*.8f
                     line(name,68f,y+badge*.7f,46f,faint)
                     picture(artist.artworkUrl,203f,y,badge,badge,radius=badge*.5f)
@@ -215,9 +223,13 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
                     else -> "“${h.song?.song?.title}” had ${h.song?.plays} plays, your top song out of ${stats.distinctSongs} songs."
                 }
                 val above = !artist && !album
-                val y = if (above) height*.51f else height*.17f
+                val y = (if (above) height*.51f else height*.17f)+72f*(1f-rowReveal(settle,0,1))
                 val edge = if (above) 0f else height*.49f
+                save()
+                val zoom = 1f+.13f*(1f-progress(t,.4f,.94f))
+                scale(zoom,zoom,540f,edge+height*.26f)
                 picture(url,0f,edge,1080f,height*.52f,.35f+t*.22f)
+                restore()
                 if (above) gradient(height*.28f,height*.53f,0,tone)
                 else gradient(edge,edge+height*.22f,tone,0)
                 line(scene.title,68f,y,49f)
@@ -235,7 +247,7 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
                     h.album?.let { Triple("Top Album",it.title,it.artworkUrl) },
                     h.song?.let { Triple("Top Song",it.song.title,it.song.thumbnailUrl) })
                 items.forEachIndexed { i, (name, value, url) ->
-                    val y = height*(.54f+i*.12f)
+                    val y = height*(.54f+i*.12f)+100f*(1f-rowReveal(settle,i,items.size))
                     picture(url,68f,y,168f,168f,radius=if (name == "Top Artist") 84f else 12f)
                     line(name,271f,y+54f,46f,faint)
                     line(value,271f,y+136f,68f,white,false,725f)
@@ -258,7 +270,11 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
         if (scene == null) canvas.welcome(stageHeight)
         else if (scene == Moment.OUTRO) {
             canvas.amber(1080f,stageHeight,time*5f,false)
-            canvas.ribbon(h.covers+families,stageHeight*(1-time*1.65f),stageHeight*.34f,time)
+            val arrival = progress(time,0f,.78f)
+            canvas.ribbon(h.covers+families,stageHeight*(1f-.87f*arrival),stageHeight*.234f,time)
+            canvas.gradient(stageHeight*.55f,stageHeight*.89f,0,0xdd261508.toInt())
+            canvas.gradient(stageHeight*.89f,stageHeight,0xdd261508.toInt(),0xff261508.toInt())
+            canvas.line("Encore " + h.year.year.shortYear(),540f,stageHeight*(.85f+.07f*(1-arrival)),103f,white,true)
         } else {
             val reveal = when (scene) {
                 Moment.YEAR, Moment.SONG -> .57f
@@ -266,12 +282,19 @@ internal class EncoreRenderer(context: Context, private val h: Highlights) {
                 else -> .51f
             }
             val transition = progress(time,reveal-.14f,reveal+.02f)
-            if (transition < 1f) canvas.montage(scene,stageHeight,(time/reveal).coerceAtMost(1f))
+            if (transition < 1f) {
+                canvas.save()
+                // The outgoing picture drifts under the incoming one.
+                canvas.translate(0f,-stageHeight*.115f*transition)
+                canvas.montage(scene,stageHeight,(time/reveal).coerceAtMost(1f))
+                canvas.restore()
+            }
             if (transition > 0f) {
                 canvas.save()
                 canvas.translate(0f,stageHeight*(1-transition))
                 canvas.clipRect(0f,0f,1080f,stageHeight)
-                canvas.summary(scene,stageHeight,time)
+                val settle = progress(time,reveal-.105f,reveal+.22f)
+                canvas.summary(scene,stageHeight,time,settle)
                 canvas.restore()
             }
         }

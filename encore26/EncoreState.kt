@@ -124,7 +124,7 @@ internal class Highlights(val year: ReplayYearData, val month: YearMonth?) {
     }
 }
 
-internal const val OPEN_MS = 5_000
+internal const val OPEN_MS = 2_500
 
 // The backdrop fills first. The header and dashboard settle in overlapping
 // windows of the same reversible clock, with no hard cut between phases.
@@ -137,3 +137,12 @@ internal fun dashboardReveal(time: Float) = openingStep(time,.56f,1f)
 
 internal fun revealFrame(current: Float, deltaNs: Long, scene: Moment): Float =
     (current + deltaNs.coerceIn(0L,100_000_000L)/1_000_000f/scene.durationMs).coerceIn(0f,1f)
+
+// Relative stage positions, shared by the pager and the export renderer.
+internal fun rowReveal(t: Float, index: Int, count: Int): Float {
+    val start = if (count <= 1) 0f else .46f * index / (count-1)
+    return openingStep(t,start,start+.52f)
+}
+
+internal fun pageScale(offset: Float): Float =
+    1f-.048f*openingStep(kotlin.math.abs(offset),0f,1f)
