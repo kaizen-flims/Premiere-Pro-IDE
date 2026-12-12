@@ -38,6 +38,28 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleProdDebug
+          cp "$(find app/build/outputs/apk/prod/debug -name '*universal*.apk' | head -1)" ../smoke.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-only
+          path: smoke.apk
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  exercise:
+    runs-on: ubuntu-24.04
+    needs: smoke
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-only
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - name: Launch Android 15 with hardware acceleration and exercise Encore
         run: |
           set -eu
@@ -45,15 +67,23 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           image="system-images;android-35;google_apis;x86_64"
           sdkmanager --install "emulator" "$image"
-          echo no | avdmanager create avd --name smoke --package "$image" --device pixel_6
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n smoke -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/smoke.avd"
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x smoke
           "$ANDROID_HOME/emulator/emulator" @smoke -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -memory 2304 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
           trap 'adb -e emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emupid" || { tail -45 "$RUNNER_TEMP/emu.log"; exit 1; }
           timeout 180 adb -e wait-for-device || { tail -30 "$RUNNER_TEMP/emu.log"; exit 1; }
           for n in $(seq 1 90);do
             if adb -e shell getprop sys.boot_completed | grep -q 1; then break; fi
             sleep 2
           done
-          adb -e install -g "$(find android/app/build/outputs/apk/prod/debug -name '*universal*.apk' | head -1)"
+          adb -e install -g smoke.apk
           python3 tests/GlassSmoke.py || { adb -e logcat -b crash -d | tail -70; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
