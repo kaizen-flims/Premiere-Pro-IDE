@@ -16,7 +16,8 @@ mkdir -p "$out/notices"
 cp index.html "$out/"
 cp "$kit/LICENSE" "$out/notices/Liquid-Glass-UI.txt"
 for dep in react react-dom scheduler @ui-sdk/react @ui-sdk/core tailwindcss; do
-  cp "node_modules/$dep/LICENSE" "$out/notices/$(basename "$(dirname "$dep")")-$(basename "$dep").txt"
+  name="${dep#@}"
+  cp "node_modules/$dep/LICENSE" "$out/notices/${name//\//-}.txt"
 done
 node_modules/.bin/esbuild app.tsx --bundle --minify --target=chrome111 --jsx=automatic --legal-comments=inline '--define:process.env.NODE_ENV="production"' --outfile="$out/app.js"
 node_modules/.bin/tailwindcss -i site.css -o "$out/site.css" --minify

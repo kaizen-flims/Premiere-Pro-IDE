@@ -208,6 +208,12 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
+          # Verify the actual packaged page and all dependency notices.
+          for entry in index.html notices/{Liquid-Glass-UI,react,react-dom,scheduler,ui-sdk-core,ui-sdk-react,tailwindcss}.txt; do
+            test -s "android/app/src/main/assets/glass/$entry"
+            unzip -p "$APK" "assets/glass/$entry" | cmp - "android/app/src/main/assets/glass/$entry"
+          done
+          echo "Verified local WebGL2 page and all seven packaged notices"
           cp "$APK" Podium-Air-v2.1.14.apk
           ls -lh Podium-Air-v2.1.14.apk
 
