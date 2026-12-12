@@ -165,7 +165,7 @@ internal fun EncoreDashboard(
                                 }, title, lines = 3, center = true)
                                 if (!stats.isEmpty) {
                                     Spacer(Modifier.height(w*.044f))
-                                    Row(Modifier.encoreLens(hero)
+                                    Row(Modifier.podiumTouch().encoreLens(hero)
                                         .padding(horizontal = w*.045f, vertical = w*.014f),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Rounded.PlayArrow, null, Modifier.size(w*.043f), tint = Color.White)

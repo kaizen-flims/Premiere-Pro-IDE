@@ -40,7 +40,7 @@ object PodiumCurve {
     }
     fun travel(t: Float): Float = t + .087f*bell(t)
     fun press(width: Float, height: Float, progress: Float): Float =
-        1f - progress * min(.062f, 4f / maxOf(1f,width,height))
+        1f + progress * min(.055f, 3.5f / maxOf(1f,width,height))
 }
 
 // One optical edge for panels, capsules and dials. Keep the centre clear.

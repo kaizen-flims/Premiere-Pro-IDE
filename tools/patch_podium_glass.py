@@ -37,6 +37,9 @@ def region(p, start, end, new):
 prefs = a / "data/settings/AppSettings.kt"
 sub(prefs, "prefs.getBoolean(KEY_LIQUID_GLASS, false)",
     "prefs.getBoolean(KEY_LIQUID_GLASS, android.os.Build.VERSION.SDK_INT >= 31)")
+sub(project / "app/src/main/res/values/strings.xml",
+    "Real refracting glass on the floating nav bar. Android 12+ only; uses more GPU.",
+    "Live glass on controls, menus and Encore. Android 13 or later adds refraction. Uses more GPU.")
 sub(activity, "                val appBackdrop = rememberLayerBackdrop(onDraw = paintBackdrop)", """                val appBackdrop = rememberLayerBackdrop(onDraw = paintBackdrop)
                 val noMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
                 val noBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -54,7 +57,7 @@ sub(activity, """                        appBackdrop = appBackdrop,
                         .then(podiumNoticeInset()))
                 }""")
 region(activity, "                    // Tabs swap outright", "                    transitionSpec = {",
-       "                    // Preserve the back stack while the incoming page settles.\\n".replace("\\n","\n"))
+       "                    // Preserve the back stack while the incoming page settles.\n")
 sub(activity, """                        if (tabSwap || libraryShowAllSwap) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else {
@@ -234,12 +237,29 @@ sub(frost,"    return clip(shape).then(", """    val opacity = if (LocalPodiumMa
     return podiumFacet(shape,false).clip(shape).then(""")
 sub(frost,"MenuFrostDark.copy(alpha = slabAlpha)","MenuFrostDark.copy(alpha = opacity)")
 sub(frost,"liveMenuFrost(hazeState!!, MenuFrostDark, slabAlpha)","liveMenuFrost(hazeState!!, MenuFrostDark, opacity)")
-drawer = player / "PlayerDrawer.kt"
-sub(drawer,"            enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },",
-    """            enter = if (LocalPodiumMaterial.current.motion)
-                slideInVertically(spring(.82f,365f)) { it } + androidx.compose.animation.fadeIn(tween(140)) +
+offset_sheet = player / "LyricsOffsetSheet.kt"
+for drawer in [player / "PlayerDrawer.kt", offset_sheet]:
+    sub(drawer,"    LaunchedEffect(Unit) { shown = true }",
+        """    val stillDrawer by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { shown = true }""")
+    sub(drawer,"            enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },",
+        """            enter = when {
+                stillDrawer -> androidx.compose.animation.EnterTransition.None
+                LocalPodiumMaterial.current.motion -> slideInVertically(spring(.82f,365f)) { it } +
+                    androidx.compose.animation.fadeIn(tween(140)) +
                     androidx.compose.animation.scaleIn(spring(.84f,380f),.957f)
-                else slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },""")
+                else -> slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it }
+            },""")
+sub(offset_sheet, ".clip(DrawerShape)", ".podiumFacet(DrawerShape,false).clip(DrawerShape)")
+sub(offset_sheet, ".background(Color.White.copy(alpha = 0.05f))",
+    ".podiumFill(ControlShape,Color.White.copy(alpha = 0.05f))")
+video = player / "MusicVideoLayout.kt"
+sub(video, ".background(Color.Black.copy(alpha = 0.38f))",
+    ".podiumFill(RoundedCornerShape(8.dp),Color.Black.copy(alpha = 0.38f))",2)
+sub(video, ".background(Color.White.copy(alpha = if (active) 0.10f else 0.05f))",
+    ".podiumFill(ROW_SHAPE,Color.White.copy(alpha = if (active) 0.10f else 0.05f))")
+for sheet, count in [("AudioOutputSheet",5), ("ListenTogetherMembersSheet",2), ("LyricsProviderSheet",1)]:
+    sub(player / f"{sheet}.kt",".clip(ROW_SHAPE)",".podiumFacet(ROW_SHAPE,false).clip(ROW_SHAPE)",count)
 controls = player / "PlayerControls.kt"
 sub(controls,"internal fun Modifier.glassRim(shape: Shape): Modifier = border(",
     "internal fun Modifier.glassRim(shape: Shape): Modifier = podiumFacet(shape).border(")
@@ -310,6 +330,8 @@ sub(onboarding, ".height(64.dp)\n            .clip(CircleShape)",
     ".height(64.dp).podiumInput(CircleShape)\n            .clip(CircleShape)")
 sub(onboarding, ".background(if (primary) Color.White else Color.White.copy(alpha = 0.16f))",
     ".podiumFill(CircleShape,if (primary) Color.White else Color.White.copy(alpha = 0.16f),.025f)")
+sub(onboarding, ".background(Color.White.copy(alpha = 0.16f))\n            .clickable(onClick = onClick)",
+    ".podiumFill(CircleShape,Color.White.copy(alpha = 0.16f))\n            .clickable(onClick = onClick)")
 sub(s / "ListenTogetherScreen.kt",".background(MaterialTheme.colorScheme.surfaceVariant, CODE_CELL_SHAPE)",
     ".podiumFill(CODE_CELL_SHAPE,MaterialTheme.colorScheme.surfaceVariant)")
 
@@ -383,7 +405,7 @@ def modify_calls(text, path):
 
 # Explicit no-ripple targets need the same feedback. Do not animate the
 # click catchers that sit under a popup, the scrim, or an entire player.
-interactive = {"IosMenu","CastDialog","AudioPipelineDialog","GlassNavBar","FloatingBottomBar",
+interactive = {"IosMenu","CastDialog","AudioPipelineDialog","GlassNavBar","FloatingBottomBar","Common",
                "PlayerControls","PlayerLyrics","PillSegmentedControl","AccountAlerts","AccountChannelDialog",
                "AppLanguageDialog","LyricsSourcesDialog","TranslationLanguageDialog","UpdateAvailableDialog",
                "AudioOutputSheet","ListenTogetherMembersSheet","LyricsProviderSheet","LyricsOffsetSheet"}
@@ -396,12 +418,14 @@ for file in [activity,*u.rglob("*.kt"),*j.rglob("*.kt")]:
     for key,count in counts.items():
         totals[key] = totals.get(key,0)+count
     if file.stem in interactive:
-        def feedback(m):
-            args = m[0]
+        for m in reversed(list(re.finditer(r'\.clickable\(',data))):
+            fields,end = arguments(data,m.end())
+            args = data[m.end():end]
             if re.search(r'onClick\s*=\s*(onDismiss|\{\s*\})',args) or "indication = null" not in args:
-                return args
-            return args.replace(".clickable(",".podiumTouch().clickable(",1)
-        data = re.sub(r'\.clickable\([^()]{0,440}\)', feedback, data)
+                continue
+            enabled = next((data[i:k].split("=",1)[1].strip() for i,k in fields
+                            if re.match(r"\s*enabled\s*=",data[i:k])), "true")
+            data = data[:m.start()]+f".podiumTouch({enabled})"+data[m.start():]
     if file == activity or file.stem in ("SettingsSheet","PartyServerEditor","AppLanguageDialog"):
         data = re.sub(r'\b(?:android\.widget\.)?Toast\s*\.makeText\(', "PodiumNotice.makeText(",data)
     imports = set()
@@ -412,6 +436,8 @@ for file in [activity,*u.rglob("*.kt"),*j.rglob("*.kt")]:
             imports.add("com.music.bitchord.ui.components."+name)
     if file == settings:
         imports.add("androidx.compose.animation.animateContentSize")
+    if file == activity:
+        imports.add("com.music.bitchord.ui.components.liquidGlass")
     if file == tabs:
         imports.add("androidx.compose.ui.graphics.graphicsLayer")
     if file == shared / "SourceQualityBadge.kt":

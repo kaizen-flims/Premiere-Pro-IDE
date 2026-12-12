@@ -119,7 +119,8 @@ class EncoreTest {
         val path = (0..100).map { PodiumCurve.travel(it/100f) }
         assertEquals(1f,path.last(),0f)
         assertTrue(path.zipWithNext().all { (a,b) -> a < b })
-        assertTrue(PodiumCurve.press(48f,48f,1f) < PodiumCurve.press(400f,48f,1f))
+        assertTrue(PodiumCurve.press(48f,48f,1f) > PodiumCurve.press(400f,48f,1f))
+        assertTrue(PodiumCurve.press(48f,48f,1f) in 1.01f..1.06f)
         assertEquals(1f,PodiumCurve.press(400f,48f,0f),0f)
     }
 }

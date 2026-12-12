@@ -31,11 +31,11 @@ def screen(name):
 
 
 def find(target, tap=False):
-    for _ in range(4):
-        shell("uiautomator dump /sdcard/view.xml >/dev/null")
+    for _ in range(5):
         try:
+            shell("uiautomator dump /sdcard/view.xml >/dev/null")
             tree = ET.fromstring(shell("cat /sdcard/view.xml"))
-        except ET.ParseError:
+        except (ET.ParseError, subprocess.CalledProcessError):
             time.sleep(2)
             continue
         for node in tree.iter("node"):
@@ -46,6 +46,7 @@ def find(target, tap=False):
                 print("Found",target,flush=True)
                 return
         time.sleep(2)
+    screen("missing-"+target.replace(" ","-"))
     raise AssertionError("Missing "+target)
 
 
@@ -88,10 +89,23 @@ swipe()
 time.sleep(7)
 screen("05-artist")
 find("Top Artist")
+find("Share",True)
+time.sleep(2)
+screen("06-share")
+find("Share Image")
+shell("input keyevent KEYCODE_BACK")
+time.sleep(1)
 shell("input keyevent KEYCODE_BACK")
 time.sleep(1)
 shell("input keyevent KEYCODE_BACK")
 time.sleep(2)
-screen("06-return")
+screen("07-return")
 find("Open Encore")
-print("Passed Home, dashboard, highlight paging, hold and return",flush=True)
+find("Library",True)
+time.sleep(2)
+screen("08-library")
+find("Switch account",True)
+time.sleep(2)
+screen("09-settings")
+find("Settings")
+print("Passed Home, dashboard, highlight paging, hold, share picker, return, library and settings",flush=True)
