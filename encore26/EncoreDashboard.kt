@@ -307,7 +307,9 @@ private fun Ranking(title: String, rows: List<RankedEntry>, dismiss: () -> Unit,
                     }
                 }
             }
-            TextButton(dismiss) { Label("Done", 15f) }
+            KitControl(KitSpec("button",listOf("Done"),1f),Modifier.fillMaxWidth().height(56.dp),{ dismiss() }) {
+                TextButton(dismiss) { Label("Done", 15f) }
+            }
         }
     }
 }

@@ -25,3 +25,4 @@ body { -webkit-user-select:none; -webkit-tap-highlight-color:transparent; oversc
 .range, .segment {touch-action:pan-y}
 @media(prefers-reduced-motion:no-preference){.light {animation:drift 7.8s ease-in-out infinite alternate}}
 @keyframes drift {from{transform:scale(1.2) translate(-5%,4%)}to{transform:scale(1.2) translate(6%,-7%)}}
+.standalone {width:calc(100% - 20px); touch-action:pan-y}

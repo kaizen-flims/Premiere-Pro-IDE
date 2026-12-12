@@ -1,5 +1,6 @@
 import React,{useLayoutEffect,useState} from 'react'
 import {createRoot} from 'react-dom/client'
+import {GlassButton} from './kit/glass-button'
 import {GlassLens} from './kit/glass-lens'
 import {GlassTabs} from './kit/glass-tabs'
 import {GlassActionButton} from './kit/glass-action-button'
@@ -8,7 +9,7 @@ import {Switch} from './kit/controls/Switch'
 import {getGlassEngine} from './kit/engine'
 
 type Props = {
-  kind:'dock'|'hero'|'range'|'tabs'|'switch'
+  kind:'button'|'dock'|'hero'|'range'|'tabs'|'switch'
   items:string[]
   value:number
   dark:boolean
@@ -45,7 +46,7 @@ function App(p:Props) {
   useLayoutEffect(()=>{
     let frame=0, count=0
     const check=()=>{
-      if(p.kind==='hero'&&!document.querySelector('[data-glass-ready]')){
+      if((p.kind==='hero'||p.kind==='button')&&!document.querySelector('[data-glass-ready]')){
         if(++count<150)frame=requestAnimationFrame(check)
         else tell('unavailable')
       }else if(document.querySelector('canvas'))tell('ready')
@@ -56,6 +57,7 @@ function App(p:Props) {
   },[p.kind])
   const theme=p.dark?'dark':'light'
   switch(p.kind){
+    case 'button':return <GlassButton size="lg" className={p.value?'standalone bg-[#3291ff] text-white':'standalone'} material={p.value ? 'tinted':'clear'} onClick={()=>tell('choose/0')}>{p.items[0]}</GlassButton>
     case 'dock':return <Dock {...p}/>
     case 'tabs':return <GlassTabs className="segment" aria-label={p.items.join(', ')} value={String(p.value)}
       options={p.items.map((label,i)=>({label,value:String(i)}))} onValueChange={i=>tell('choose/'+i)}/>
@@ -79,6 +81,12 @@ window.mountPodium=(p:Props)=>{
   document.documentElement.className=p.dark?'dark':''
   document.documentElement.dir=p.rtl?'rtl':'ltr'
   if(!getGlassEngine()){tell('unavailable');return}
+  if (p.kind==='range'||p.kind==='switch'){
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const key=p.kind==='range'?'slider':'switch'
+      document.querySelector('[role='+key+'],input')?.setAttribute('aria-label',p.items[0])
+    }))
+  }
   root.render(<App key={p.kind} {...p}/>)
 }
 tell('mounted')

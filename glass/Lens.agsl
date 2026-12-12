@@ -1,30 +1,90 @@
-// A shallow centre and a rounded shoulder. All distances are in the
-// downsampled layer. Refraction and dispersion die away before the centre.
+// Android port of Liquid Glass UI (MIT), engine.ts and glass-layer.tsx,
+// ce60ac1563d41a28db965233eeb793e6608b7774. One clear rounded body.
+// Live RenderEffect coordinates replace the engine's DOM scene sampler.
+uniform float press;
+float capHeight(float d, float bevel) {
+    float t = pow(clamp(-d / bevel,0.0,1.0),1.0/1.4);
+    return sqrt(max(0.0,1.0-(1.0-t)*(1.0-t)));
+}
+float dimmer(float k) { return pow(clamp(k,0.0,1.0),1.0/2.2); }
+float3 patchColor(float2 at, float2 across) {
+    return 0.4*content.eval(at).rgb + 0.3*(content.eval(at+across).rgb+content.eval(at-across).rgb);
+}
 half4 main(float2 coord) {
-    float2 bounds = max(size * 0.5, float2(0.001));
-    float2 pt = coord + offset - bounds;
-    float radius = radiusAt(pt, cornerRadii);
-    float inset = max(-sdRoundedRect(pt, bounds, radius), 0.0);
-    float depth = max(0.001, min(refractionHeight, min(bounds.x, bounds.y)));
-    if (inset >= depth) return content.eval(coord);
+    float unit=max(0.001,size.y/120.0);
+    float2 box=max(float2(0.001),size*0.5/unit);
+    float2 pt=(coord+offset)/unit-box;
+    float r=radiusAt(pt,cornerRadii)/unit;
+    float dist=sdRoundedRect(pt,box,r);
+    float pc=clamp(press,0.0,1.0);
+    float body=mix(50.4,62.0,pc);
+    float bevel=max(2.0,min(body,r*1.2));
+    float edge=1.0-smoothstep(0.0,body*0.35,-dist);
+    float2 nextD=float2(sdRoundedRect(pt+float2(1.25,0.0),box,r),
+                        sdRoundedRect(pt+float2(0.0,1.25),box,r));
+    float2 dir=normalize(nextD-dist+0.000001);
+    float h=capHeight(dist,bevel);
+    float2 grad=(float2(capHeight(nextD.x,bevel),capHeight(nextD.y,bevel))-h)/1.25;
+    float3 norm=normalize(float3(-grad*42.0,1.0));
+    float depth=clamp(1.0-h,0.0,1.0);
+    float2 bend=-dir*mix(44.0,37.0,pc)*pow(edge,1.6)*unit;
+    float2 split=bend*0.12*0.35*chromaticAberration;
+    float2 uv=coord+bend;
+    half4 mid=content.eval(uv);
+    float3 glass=mid.rgb;
+    if(edge>0.0) {
+        glass.r=content.eval(uv+split).r;
+        glass.b=content.eval(uv-split).b;
+    }
+    float2 n=pt/box;
+    float top=(1.0-smoothstep(-0.05,0.75,n.y))*(1.0-n.x*0.12)*0.3*0.6+0.02;
+    glass*=float3(dimmer(1.0-top),dimmer(1.0-top),dimmer(1.0-0.72*top));
+    if(dist < -max(0.73*bevel,0.58*min(box.x,box.y))) return half4(glass,mid.a);
 
-    float2 q = abs(pt) - (bounds - float2(radius));
-    float2 n = max(q, float2(0.0));
-    n = length(n) < 0.0001 ? (q.x > q.y ? float2(1,0) : float2(0,1)) : n;
-    n = sign(pt) * n / max(length(n), 0.0001);
-    n += depthEffect * 0.28 * pt / bounds;
-    n /= max(length(n), 0.0001);
-    float v = 1.0 - clamp(inset / depth,0.0,1.0);
-    float bend = v*v*(1.0 + 0.46*(1.0-v));
-    float2 ray = n * (bend * max(refractionAmount, -depth * 1.45));
-    float2 uv = coord + ray;
-    float2 split = ray * chromaticAberration * 0.065 * v;
-    half4 mid = content.eval(uv);
-    half4 glass = half4(content.eval(uv+split).r, mid.g, content.eval(uv-split).b, mid.a);
+    float up=clamp(-dir.y,0.0,1.0);
+    float right=clamp(dir.x,0.0,1.0);
+    float left=clamp(-dir.x,0.0,1.0);
+    float down=clamp(dir.y,0.0,1.0);
+    float innerBand=smoothstep(bevel*-0.19,bevel*-0.024,dist);
+    glass*=dimmer(1.0-innerBand*(up+left*0.6+right*0.3+down*0.15)*0.22);
+    glass*=dimmer(1.0-smoothstep(bevel*-0.73,bevel*-0.13,dist)*left*0.2);
+    float hx=(dist+bevel*0.45)/(bevel*0.26);
+    glass*=dimmer(1.0-exp(-hx*hx)*(right*0.9+up*0.5+left*0.4+down*0.3)*0.15);
 
-    float key = dot(n,float2(-0.55,-0.835));
-    float reflection = pow(max(0.0,key), 5.0) + 0.54*pow(max(-key,0.0),8.0);
-    float shine = reflection * (0.105*bend + 0.31*smoothstep(0.83,1.0,v));
-    glass.rgb = min(glass.rgb + half3(shine)*glass.a, half3(glass.a));
-    return glass;
+    float fresnel=pow(clamp(1.0-norm.z,0.0,1.0),6.0);
+    float rimW=max(1.1/unit,1.0);
+    float rimLine=1.0-smoothstep(0.0,rimW*1.6,abs(dist+rimW*1.8));
+    float fall=exp(-pt.y*pt.y/900.0);
+    float studio=right*right*fall*0.9+down*down*0.2+left*left*0.55;
+    // The Android layer is clipped at its sampling bounds. Clamp each
+    // patch there to prevent transparent seams on the screen perimeter.
+    float reach=clamp(size.y*0.55,24.0,96.0);
+    float inside=min(box.x,box.y)*unit;
+    float into=clamp(-dist*unit/(0.58*min(inside,reach)),0.0,1.0);
+    float3 seen=float3(0.0);
+    float3 under=float3(0.0);
+    if(into<1.0) {
+        float2 rimAt=coord-dir*dist*unit;
+        float2 across=float2(-dir.y,dir.x)*reach*0.7;
+        for(int i=0;i<3;i++) {
+            float ahead=reach*(1.0-into)*(0.4+0.3*float(i));
+            float weight=i==0?0.25:(i==1?0.35:0.4);
+            seen+=patchColor(rimAt+dir*ahead,across)*weight;
+            under+=patchColor(rimAt-dir*min(ahead,inside),across)*weight;
+        }
+    }
+    float seenMax=max(max(seen.r,seen.g),seen.b);
+    float3 bounce=mix(float3(1.0),seen/max(seenMax,0.001),smoothstep(0.08,0.5,seenMax));
+    float3 rimCol=mix(float3(1.0),bounce,down*0.6);
+    rimCol=mix(rimCol,bounce*0.6,left*0.85);
+    glass+=rimCol*(rimLine*studio*0.55+fresnel*right*0.02);
+    float3 differs=(seen-under)*1.8;
+    float much=max(max(abs(differs.r),abs(differs.g)),abs(differs.b));
+    float3 hue=differs/max(much,0.0001);
+    float band=(1.0-into)*0.7*smoothstep(0.0,rimW*1.8,-dist);
+    float mirror=min(max(rimLine,band),1.0)*min(much,1.0);
+    glass*=1.0-max(-hue,0.0)*mirror*0.65;
+    glass+=max(clamp(under+hue,0.0,1.0)-glass,0.0)*mirror;
+    glass+=float3(1.0,0.92,0.86)*smoothstep(0.72,0.98,depth)*down*0.08;
+    return half4(clamp(glass,0.0,float(mid.a)),mid.a);
 }

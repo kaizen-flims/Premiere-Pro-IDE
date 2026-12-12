@@ -271,7 +271,7 @@ data class KitSpec(
         if (!v.isFinite()) return false
         return when (kind) {
             "dock", "tabs" -> v==v.toInt().toFloat() && v.toInt() in items.indices
-            "hero" -> v==0f
+            "hero", "button" -> v==0f
             "range" -> v in low..high && step>0f
             "switch" -> v==0f || v==1f
             else -> false

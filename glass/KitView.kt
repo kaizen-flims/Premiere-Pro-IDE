@@ -2,8 +2,6 @@ package com.music.bitchord.ui.components
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
-import android.net.Uri
 import android.webkit.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
@@ -13,11 +11,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
@@ -132,14 +128,27 @@ fun KitSurface(spec: KitSpec, modifier: Modifier, onReady: (Boolean) -> Unit, on
         if (!ready.value) failed.value = true
     }
     AndroidView(
-        factory = { ctx -> GlassPage(ctx) },
+        factory = { ctx ->
+            // Some OEMs report an installed but disabled WebView package.
+            val host = android.widget.FrameLayout(ctx)
+            try {
+                host.addView(GlassPage(ctx))
+            } catch (_: RuntimeException) {
+                host.post { failed.value = true }
+            }
+            host
+        },
         modifier = modifier.zIndex(if (ready.value) 1f else -1f).graphicsLayer {
             alpha = if (ready.value) 1f else 0f
         },
         onReset = null,
-        onRelease = { it.disposePage() },
+        onRelease = { host ->
+            val page = host.getChildAt(0) as? GlassPage
+            host.removeAllViews()
+            page?.disposePage()
+        },
         update = { view ->
-            view.update(data) { event ->
+            (view.getChildAt(0) as? GlassPage)?.update(data) { event ->
                 when (event) {
                     "ready" -> {
                         android.util.Log.d("PodiumGlass","ready " + spec.kind)
