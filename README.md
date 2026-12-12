@@ -31,7 +31,7 @@ See [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) for upstream attribution and licens
 
 ## Output
 
-The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.14.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
+The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.15.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
 
 ## PodiumAir Cloud
 
@@ -43,7 +43,7 @@ The SQL migration and registration function live in `supabase/`. For an independ
 
 ## Liquid Glass UI on Android
 
-Version 2.1.14 uses [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) by Bilal Gürşen. The workflow checks out [the original kit](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774/src/components/liquid-glass). Run `bash webglass/build.sh kit-source android` before applying `tools/patch_podium_glass.py`. The script verifies the Git tree, copies the components unchanged into a temporary build, runs npm ci with scripts disabled, then packages the bundle, CSS and licenses under the APK's glass assets. Signing credentials are configured separately after bundling.
+Version 2.1.15 uses [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) by Bilal Gürşen. The workflow checks out [the original kit](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774/src/components/liquid-glass). Run `bash webglass/build.sh kit-source android` before applying `tools/patch_podium_glass.py`. The script verifies the Git tree, copies the components unchanged into a temporary build, runs npm ci with scripts disabled, then packages the bundle, CSS and licenses under the APK's glass assets. Signing credentials are configured separately after bundling.
 
 - React renders the expanded five-tab dock lens, Encore action button, onboarding and ranking buttons, eligible segmented controls, the glass preference switch and settings sliders. The local WebView accepts only a self-contained packaged page with a hash-verified script. It receives public control labels, selection, theme and range metadata. Kotlin validates the returned index or value and owns the action. Account fields, history and artwork stay with the Android code.
 - A WebGL canvas sees its own DOM. Android 13+ uses a separate RenderEffect on the live Compose backdrop for the dock base, floating controls, in-window menus, dialogs and Encore glass. `glass/Lens.agsl` adapts the kit's rounded single-body shading, dispersion, mirror and rim light. Menu springs and dialog samples come from the same revision. Nested scenes, window edges, text rasterisation and Android clipping can differ from the browser.
