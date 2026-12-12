@@ -30,7 +30,7 @@ See [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) for upstream attribution and licens
 
 ## Output
 
-The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.12.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
+The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.13.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
 
 ## PodiumAir Cloud
 
@@ -39,3 +39,12 @@ Open Settings → Backup and Restore → PodiumAir Cloud. Create an account or s
 The overlay replaces Google Drive authorization and transport. The worker and navigation class names remain stable for upgrades. Each device uploads compressed monthly listening data and a manifest with selected playback and appearance settings. The per-account cap is 20 MiB of compressed data, 512 files and 4 MiB per file. Backups are access-controlled by Supabase Auth and row-level security. The server can read them. Credentials, network preferences and music downloads are outside the backup. The app keeps the refresh token in a Keystore-encrypted file excluded from Android backups.
 
 The SQL migration and registration function live in `supabase/`. For an independent deployment use your own project URL and publishable key in CloudApi and the registration function. Configure the function for pre-login requests with its own public client key check and registration limits. The function limits administrative account creation to a synthetic username domain. Account deletion requires fresh password authentication. Only the function may use the server-side service role.
+
+## Native Liquid Glass
+
+Version 2.1.13 applies `tools/patch_podium_glass.py` last. The interaction references are [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) by Bilal Gürşen. The Android implementation uses Compose, the vendored Kyant backdrop library and an original AGSL lens. No browser runtime is required.
+
+- The dock, floating controls, in-window dialogs, menu panels and Encore lenses sample a separate recorded layer. The AGSL shoulder bends the underlying pixels and separates the red and blue samples near the edge. Light on a pressed surface follows the contact.
+- Player windows retain their own artwork or video frost source. Separate Android windows, static controls, text fields, chips and cards use local highlights. Navigation, presses, dropdowns, held menus, sheets, alerts and notices have separate motion profiles. System dialogs retain platform behavior.
+- Glass defaults on for Android 12 and later unless the listener already saved a choice. Android 13 and later support refraction. Glass performance mode omits the lens. Reduce dynamic blur avoids sampling, and Reduce animation suppresses the added motion.
+- Encore opens over 2.5 seconds. Manual paging, returning to a finished page and exporting a settled card all preserve the same listening snapshot. The clip montage, album artwork and lines of the recap have staggered timing. The final page waits for a share gesture.

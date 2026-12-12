@@ -121,7 +121,7 @@ jobs:
           chmod +x android/gradlew
 
       - name: Validate branding patch scripts
-        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py
+        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py tools/patch_podium_cloud.py tools/patch_podium_glass.py
 
       - name: Install image processing dependency
         run: python3 -m pip install --disable-pip-version-check Pillow
@@ -137,6 +137,9 @@ jobs:
 
       - name: Install PodiumAir Cloud accounts and sync
         run: python3 tools/patch_podium_cloud.py android
+
+      - name: Install native glass and motion
+        run: python3 tools/patch_podium_glass.py android
 
       - name: Verify Podium Air SVG branding assets
         run: |
@@ -175,7 +178,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Podium Air 2.1.12 with Podium Encore 26
+      - name: Build Podium Air 2.1.13 with Podium Encore 26
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -190,17 +193,17 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='17' versionName='2.1.12'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='18' versionName='2.1.13'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.12.apk
-          ls -lh Podium-Air-v2.1.12.apk
+          cp "$APK" Podium-Air-v2.1.13.apk
+          ls -lh Podium-Air-v2.1.13.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.12
-          path: Podium-Air-v2.1.12.apk
+          name: Podium-Air-v2.1.13
+          path: Podium-Air-v2.1.13.apk
           if-no-files-found: error
           retention-days: 14

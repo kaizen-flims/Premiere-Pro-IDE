@@ -43,6 +43,8 @@ private fun mix(a: Float, b: Float, p: Float) = a + (b - a) * p
 
 @Composable
 internal fun amberPhase(start: Float = 0f): State<Float> {
+    val reduced by com.music.bitchord.data.settings.AppSettings.reduceAnimation.collectAsState()
+    if (reduced) return rememberUpdatedState(start)
     val cycle = rememberInfiniteTransition(label = "Encore light")
     return cycle.animateFloat(start, start + 6.283185f, infiniteRepeatable(tween(7800, easing = LinearEasing)), label = "Amber")
 }

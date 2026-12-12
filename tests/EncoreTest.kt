@@ -2,6 +2,7 @@ package com.music.bitchord.ui.replay.year
 
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.backup.CloudApi
+import com.music.bitchord.ui.components.PodiumCurve
 import com.music.bitchord.data.stats.*
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
@@ -59,8 +60,8 @@ class EncoreTest {
         assertEquals(song.song,h.clip(Moment.SONG))
     }
 
-    @Test fun fiveSecondOpeningFillsBeforeDashboard() {
-        assertEquals(5000,OPEN_MS)
+    @Test fun twoAndAHalfSecondOpeningFillsBeforeDashboard() {
+        assertEquals(2500,OPEN_MS)
         assertEquals(0f,dashboardReveal(.56f),0f)
         assertEquals(1f,openingStep(.56f,0f,.56f),0f)
         assertEquals(1f,dashboardReveal(1f),0f)
@@ -92,5 +93,33 @@ class EncoreTest {
             "replay-$id.json.gz","replay-$id-2026-01.json.gz/..").forEach {
             assertTrue(runCatching { CloudApi.properties(it) }.isFailure)
         }
+    }
+
+    @Test fun highlightsLandBeforeStillExports() {
+        for (count in 1..12) {
+            val started = (0 until count).map { rowReveal(.4f,it,count) }
+            assertTrue(started.zipWithNext().all { (a,b) -> a>=b })
+            for (i in 0 until count) {
+                assertEquals(0f,rowReveal(0f,i,count),0f)
+                assertEquals(1f,rowReveal(1f,i,count),0f)
+            }
+        }
+    }
+
+    @Test fun swipeDepthReturnsToIdentityInBothDirections() {
+        assertEquals(1f,pageScale(0f),0f)
+        assertEquals(pageScale(-.4f),pageScale(.4f),.00001f)
+        assertTrue(pageScale(9f) > .9f)
+    }
+
+    @Test fun glassEdgesSettleWithoutChangingTheirBounds() {
+        assertEquals(0f,PodiumCurve.bell(0f),0f)
+        assertEquals(0f,PodiumCurve.bell(1f),0f)
+        assertEquals(1f,PodiumCurve.bell(.5f),0f)
+        val path = (0..100).map { PodiumCurve.travel(it/100f) }
+        assertEquals(1f,path.last(),0f)
+        assertTrue(path.zipWithNext().all { (a,b) -> a < b })
+        assertTrue(PodiumCurve.press(48f,48f,1f) < PodiumCurve.press(400f,48f,1f))
+        assertEquals(1f,PodiumCurve.press(400f,48f,0f),0f)
     }
 }

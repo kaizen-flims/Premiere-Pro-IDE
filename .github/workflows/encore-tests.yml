@@ -33,6 +33,7 @@ jobs:
           python3 tools/patch_podium_air_identity.py android
           python3 tools/patch_podium_encore26.py android
           python3 tools/patch_podium_cloud.py android
+          python3 tools/patch_podium_glass.py android
           cp tests/EncoreTest.kt android/app/src/test/java/com/music/bitchord/
       - name: Run Encore regression tests
         working-directory: android

@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
+import com.music.bitchord.ui.components.liquidGlass
+import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
+import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.data.stats.RankedEntry
@@ -42,7 +46,24 @@ internal val glass = Color.Black.copy(alpha = .34f)
 internal val face = FontFamily(Font(R.font.sf_pro_display_regular),
     Font(R.font.sf_pro_display_semibold, FontWeight.SemiBold),
     Font(R.font.sf_pro_display_bold, FontWeight.Bold))
-private val rounded = RoundedCornerShape(9.dp)
+private val rounded = RoundedCornerShape(12.dp)
+
+// Only read a sibling's recorded pixels. The feed isn't the backdrop of a reel.
+@Composable
+internal fun rememberEncoreLens(): LayerBackdrop? {
+    val material = LocalPodiumMaterial.current
+    val low by com.music.bitchord.data.settings.AppSettings.glassPerformance.collectAsState()
+    return if (material.blur && !low) rememberLayerBackdrop() else null
+}
+
+internal fun Modifier.recordEncore(source: LayerBackdrop?): Modifier =
+    if (source == null) this else layerBackdrop(source)
+
+@Composable
+internal fun Modifier.encoreLens(source: LayerBackdrop? = null): Modifier =
+    if (source != null) clip(CircleShape).liquidGlass(CircleShape,glass,source)
+    else clip(CircleShape).podiumFill(CircleShape,glass,0f)
+
 
 @Composable
 internal fun Label(str: String, size: Float, modifier: Modifier = Modifier, color: Color = Color.White,
@@ -78,7 +99,8 @@ internal fun EncoreDashboard(
         val gutter = w*.059f
         val heading = (w.value*.041f).coerceIn(16f, 24f)
         val title = (w.value*.079f).coerceIn(24f, 50f)
-        Canvas(Modifier.fillMaxWidth().height(w*.72f)) {
+        val glowSource = rememberEncoreLens()
+        Canvas(Modifier.fillMaxWidth().height(w*.72f).recordEncore(glowSource).background(ink)) {
             drawRect(Brush.radialGradient(listOf(Color(0xffec8e13), Color(0xa1f6a600), Color.Transparent),
                 Offset(size.width*.86f, 0f), size.width*.61f))
         }
@@ -88,7 +110,7 @@ internal fun EncoreDashboard(
                 // Header letters and logo are drawn in the window overlay.
                 Spacer(Modifier.weight(1f).height(48.dp).clickable(onClickLabel = "Back", onClick = onBack))
                 Box {
-                    Row(Modifier.clip(CircleShape).background(glass).clickable { expanded = true }
+                    Row(Modifier.encoreLens(glowSource).clickable { expanded = true }
                         .height(w*.084f).padding(horizontal = w*.03f), verticalAlignment = Alignment.CenterVertically) {
                         Label(year.toString(), heading)
                         Icon(Icons.Rounded.ExpandMore, null, Modifier.size(w*.05f), tint = Color.White)
@@ -106,7 +128,7 @@ internal fun EncoreDashboard(
                     }
                 }
                 Spacer(Modifier.width(w*.027f))
-                Box(Modifier.size(w*.084f).clip(CircleShape).background(glass)
+                Box(Modifier.size(w*.084f).encoreLens(glowSource)
                     .clickable(enabled = !stats.isEmpty, onClickLabel = "Share Encore", onClick = onShare),
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.IosShare, "Share Encore", Modifier.size(w*.047f), tint = Color.White)
@@ -114,22 +136,25 @@ internal fun EncoreDashboard(
             }
             key(year) {
                 LazyRow(Modifier.fillMaxWidth().height(w*.112f), contentPadding = PaddingValues(horizontal = gutter),
-                    horizontalArrangement = Arrangement.spacedBy(w*.085f), verticalAlignment = Alignment.CenterVertically) {
+                    horizontalArrangement = Arrangement.spacedBy(w*.045f), verticalAlignment = Alignment.CenterVertically) {
                     items(listOf<YearMonth?>(null) + h.year.monthSummaries.keys) { m ->
                         Label(m?.shortName ?: year.toString(), heading,
-                            Modifier.clickable { onMonth(m) }.padding(vertical = 8.dp),
+                            Modifier.clip(CircleShape).clickable { onMonth(m) }
+                                .then(if (h.month == m) Modifier.podiumFill(CircleShape,glass) else Modifier)
+                                .padding(horizontal = 10.dp,vertical = 8.dp),
                             if (h.month == m) Color.White else sub)
                     }
                 }
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             key(year, h.month) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = w*.064f, bottom = 54.dp)) {
+                LazyColumn(Modifier.fillMaxSize().podiumEnter(PodiumOpen.Page), contentPadding = PaddingValues(top = w*.064f, bottom = 54.dp)) {
                     item {
                         val phase = amberPhase()
+                        val hero = rememberEncoreLens()
                         Box(Modifier.padding(horizontal = gutter).fillMaxWidth().aspectRatio(1f).clip(rounded)
                             .clickable(enabled = !stats.isEmpty, onClick = onReel), contentAlignment = Alignment.Center) {
-                            Canvas(Modifier.matchParentSize()) {
+                            Canvas(Modifier.matchParentSize().recordEncore(hero)) {
                                 drawContext.canvas.nativeCanvas.amber(size.width, size.height, phase.value, false)
                             }
                             Column(Modifier.padding(horizontal = w*.055f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -140,7 +165,7 @@ internal fun EncoreDashboard(
                                 }, title, lines = 3, center = true)
                                 if (!stats.isEmpty) {
                                     Spacer(Modifier.height(w*.044f))
-                                    Row(Modifier.clip(CircleShape).background(glass)
+                                    Row(Modifier.encoreLens(hero)
                                         .padding(horizontal = w*.045f, vertical = w*.014f),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Rounded.PlayArrow, null, Modifier.size(w*.043f), tint = Color.White)
@@ -227,7 +252,7 @@ private fun Chart(title: String, rows: List<RankedEntry>, w: Dp, artists: Boolea
             Column(Modifier.width(w * if (artists) .462f else .337f).clickable { all = true },
                 horizontalAlignment = if (circles) Alignment.CenterHorizontally else Alignment.Start) {
                 if (artists) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(.75f).clip(RoundedCornerShape(10))) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(.75f).podiumFacet(RoundedCornerShape(10),false).clip(RoundedCornerShape(10))) {
                         Cover(entry.artworkUrl, Modifier.matchParentSize())
                         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                             listOf(glass,Color.Transparent,Color.Transparent,Color.Black.copy(.92f)))))
@@ -255,7 +280,7 @@ private fun Chart(title: String, rows: List<RankedEntry>, w: Dp, artists: Boolea
 private fun Ranking(title: String, rows: List<RankedEntry>, dismiss: () -> Unit,
                     monthly: Boolean = false, play: ((Int) -> Unit)? = null) {
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).clip(rounded).background(ink).padding(14.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).podiumEnter().clip(rounded).podiumFill(rounded,ink,.03f).padding(14.dp)) {
             Label(title, 21f, lines = 2)
             LazyColumn(Modifier.weight(1f)) {
                 items(rows.size) { i ->
@@ -316,7 +341,7 @@ private fun SongChart(h: Highlights, w: Dp, monthly: Boolean, onPlay: (Int) -> U
 
 @Composable
 private fun MilestoneCard(ring: Milestone, w: Dp) {
-    Column(Modifier.width(w*.46f).clip(rounded).background(Color(0xff191919))
+    Column(Modifier.width(w*.46f).clip(rounded).podiumFill(rounded,Color(0xff191919))
         .border(1.dp, Color(0xff313131), rounded).padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val hue = ((ring.minutes/2500*73+210)%360).toFloat()
         val accent = Color.hsv(hue, .6f, 1f)
