@@ -14,7 +14,9 @@ The workflow is deliberately a signed release build, not a debug APK. It does no
 
 ## Encore 26
 
-Encore 26 uses the Wrapped-style card flow adapted from SimpMusic, but it reads only Podium Air's own monthly JSON listening aggregates. The build adds per-month summaries to the existing year aggregation; it does not import SimpMusic's database, schema, repositories, or backup format.
+The Home card opens a native Compose dashboard with a shared title transition, year and month charts, listening milestones, an animated vertical Highlight Reel and selectable PNG or silent H.264 exports. The reel plays available track clips using the app's existing audio decks. The selected period stays fixed while the reel is running.
+
+The overlay in `encore26/` reads Podium Air's listening history. Older monthly JSON files default to an empty playlist list. Future samples count playlist listening only when the player identifies an explicit playlist context. Genres depend on available artist metadata. The ordinary Library Replay, backups, signing identity and app package are retained.
 
 See [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) for upstream attribution and license information.
 
@@ -28,4 +30,4 @@ See [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) for upstream attribution and licens
 
 ## Output
 
-The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.10.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
+The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.11.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.

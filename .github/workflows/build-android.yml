@@ -132,7 +132,7 @@ jobs:
       - name: Apply deep branding and Drive compatibility fixes
         run: python3 tools/patch_podium_air_identity.py android
 
-      - name: Install Podium-native Encore 26 Wrapped experience
+      - name: Install Podium-native Encore ’26 dashboard and reel
         run: python3 tools/patch_podium_encore26.py android
 
       - name: Verify Podium Air SVG branding assets
@@ -175,7 +175,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Podium Air 2.1.10 with Podium Encore 26
+      - name: Build Podium Air 2.1.11 with Podium Encore 26
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -190,17 +190,17 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='15' versionName='2.1.10'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='16' versionName='2.1.11'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.10.apk
-          ls -lh Podium-Air-v2.1.10.apk
+          cp "$APK" Podium-Air-v2.1.11.apk
+          ls -lh Podium-Air-v2.1.11.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.10
-          path: Podium-Air-v2.1.10.apk
+          name: Podium-Air-v2.1.11
+          path: Podium-Air-v2.1.11.apk
           if-no-files-found: error
           retention-days: 14
