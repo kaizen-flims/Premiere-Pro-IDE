@@ -2,7 +2,7 @@ name: Test Encore against pinned source
 on:
   push:
     branches: [encore-26-native]
-    paths-ignore: ['.github/workflows/glass-recheck.yml', 'tests/GlassSmoke.py', '.github/workflows/glass-smoke.yml']
+    paths-ignore: ['tests/GlassSmoke.py', '.github/workflows/glass-smoke.yml']
 permissions:
   contents: read
 jobs:

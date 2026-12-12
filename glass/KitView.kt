@@ -152,10 +152,16 @@ fun KitSurface(spec: KitSpec, modifier: Modifier, onReady: (Boolean) -> Unit, on
     // GlassLens swells outside its track. Give the canvas overdraw room
     // without changing the dock's height, shared-element bounds or hit area.
     val extra = if (spec.kind=="dock") Modifier.layout { measurable, bounds ->
-        val dx = 16.dp.roundToPx()
-        val dy = 22.dp.roundToPx()
-        val page = measurable.measure(Constraints.fixed(bounds.maxWidth+2*dx,bounds.maxHeight+2*dy))
-        layout(bounds.maxWidth,bounds.maxHeight) { page.place(-dx,-dy) }
+        // The host queries maxIntrinsicHeight with Constraints.Infinity
+        // during lookahead. This match-parent overlay contributes no size.
+        if (!bounds.hasBoundedWidth || !bounds.hasBoundedHeight) {
+            layout(0,0) {}
+        } else {
+            val dx = 16.dp.roundToPx()
+            val dy = 22.dp.roundToPx()
+            val page = measurable.measure(Constraints.fixed(bounds.maxWidth+2*dx,bounds.maxHeight+2*dy))
+            layout(bounds.maxWidth,bounds.maxHeight) { page.place(-dx,-dy) }
+        }
     } else Modifier
     AndroidView(
         factory = { ctx ->

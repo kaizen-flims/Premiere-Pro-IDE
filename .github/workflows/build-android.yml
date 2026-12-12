@@ -189,7 +189,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Podium Air 2.1.14 with Podium Encore 26
+      - name: Build Podium Air 2.1.15 with Podium Encore 26
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -204,17 +204,23 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='19' versionName='2.1.14'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='20' versionName='2.1.15'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          cp "$APK" Podium-Air-v2.1.14.apk
-          ls -lh Podium-Air-v2.1.14.apk
+          # Verify the actual packaged page and all dependency notices.
+          for entry in index.html notices/{Liquid-Glass-UI,react,react-dom,scheduler,ui-sdk-core,ui-sdk-react,tailwindcss}.txt; do
+            test -s "android/app/src/main/assets/glass/$entry"
+            unzip -p "$APK" "assets/glass/$entry" | cmp - "android/app/src/main/assets/glass/$entry"
+          done
+          echo "Verified local WebGL2 page and all seven packaged notices"
+          cp "$APK" Podium-Air-v2.1.15.apk
+          ls -lh Podium-Air-v2.1.15.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.14
-          path: Podium-Air-v2.1.14.apk
+          name: Podium-Air-v2.1.15
+          path: Podium-Air-v2.1.15.apk
           if-no-files-found: error
           retention-days: 14
