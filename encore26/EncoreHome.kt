@@ -70,6 +70,7 @@ internal fun NativeCanvas.amber(w: Float, h: Float, phase: Float, shade: Boolean
         cubicTo(w*.64f, h*.38f, w*.88f, h*(.38f + .025f*sin(phase)), w*.985f, h*.184f)
     }
     p.style = Paint.Style.STROKE
+    p.strokeCap = Paint.Cap.ROUND
     fun stroke(width: Float, color: Int, center: Float) {
         p.shader = RadialGradient(w*center, h*.32f, w*.34f, color, color and 0xffffff, Shader.TileMode.CLAMP)
         p.strokeWidth = w*width
@@ -240,7 +241,9 @@ internal fun EncoreHost(state: EncoreState, pauseMusic: () -> Unit, play: (List<
                     modifier = Modifier.padding(start = w*.059f, top = top + w*.086f).size(w*.075f))
             }
         }
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Encore ${data.year}" }) {
+        // Decorative only. A full-window accessibility node would hide all
+        // dashboard controls from TalkBack, even after the backdrop fades.
+        Canvas(Modifier.fillMaxSize()) {
             val p = motion.value
             val t = openingStep(p,.025f,.94f)
             val c = drawContext.canvas.nativeCanvas

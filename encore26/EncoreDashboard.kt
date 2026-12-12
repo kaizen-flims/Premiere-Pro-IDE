@@ -18,6 +18,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +110,9 @@ internal fun EncoreDashboard(
             Row(Modifier.fillMaxWidth().height(w*.25f).padding(horizontal = gutter),
                 verticalAlignment = Alignment.CenterVertically) {
                 // Header letters and logo are drawn in the window overlay.
-                Spacer(Modifier.weight(1f).height(48.dp).clickable(onClickLabel = "Back", onClick = onBack))
+                Spacer(Modifier.weight(1f).height(48.dp)
+                    .semantics { contentDescription = "Encore $year" }
+                    .clickable(onClickLabel = "Back", onClick = onBack))
                 Box {
                     Row(Modifier.encoreLens(glowSource).clickable { expanded = true }
                         .height(w*.084f).padding(horizontal = w*.03f), verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +295,7 @@ private fun Ranking(title: String, rows: List<RankedEntry>, dismiss: () -> Unit,
                         Cover(r.artworkUrl, Modifier.size(42.dp).clip(rounded))
                         Column(Modifier.padding(start = 10.dp)) {
                             Label(r.title, 15f)
-                            Label(if (play != null) "${r.plays} plays" else r.ms.minutesText(), 13f, color = sub)
+                            Label(if (play != null) r.plays.playsText() else r.ms.minutesText(), 13f, color = sub)
                         }
                     }
                 }
@@ -326,7 +330,7 @@ private fun SongChart(h: Highlights, w: Dp, monthly: Boolean, onPlay: (Int) -> U
                         Column(Modifier.padding(start = 4.dp, end = 12.dp)) {
                             if (monthly) Label(h.year.monthTops[i].month.shortName.uppercase(), 11f, color = sub)
                             Label(row.song.title, 14f)
-                            if (!monthly) Label("${row.song.artist} · ${row.plays} plays", 12f, color = sub, bold = false)
+                            if (!monthly) Label("${row.song.artist} · ${row.plays.playsText()}", 12f, color = sub, bold = false)
                         }
                     }
                 }
