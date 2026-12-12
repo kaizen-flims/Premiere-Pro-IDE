@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   smoke:
+    if: "!contains(github.event.head_commit.message, '[repeat-ui]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -47,6 +48,10 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   exercise:
+    if: "${{ !cancelled() && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped') }}"
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     needs: smoke
     timeout-minutes: 18
@@ -54,9 +59,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the app sources for this fixture-only retry
+        if: needs.smoke.result == 'skipped'
+        run: |
+          test "$(git ls-tree HEAD -- branding cloud encore26 glass tools | sha256sum | cut -c1-64)" = 2a92db477dcd35a917724e1020cdd36452763d83ef981495547770f33a283338
       - uses: actions/download-artifact@v4
         with:
           name: emulator-only
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.smoke.result == 'skipped' && '48970518925' || github.run_id }}
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
@@ -84,6 +95,7 @@ jobs:
             sleep 2
           done
           adb -e install -g smoke.apk
+          python3 -m pip install Pillow
           python3 tests/GlassSmoke.py || { adb -e logcat -b crash -d | tail -70; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()

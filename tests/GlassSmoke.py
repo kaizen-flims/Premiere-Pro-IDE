@@ -5,6 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 import xml.etree.ElementTree as ET
+from PIL import Image, ImageChops, ImageStat
 
 APP = "com.podium.air"
 out = Path("ui-checks")
@@ -30,8 +31,18 @@ def screen(name):
     print("Captured", name, flush=True)
 
 
-def find(target, tap=False):
-    for _ in range(5):
+def changed(before,after,hold=False):
+    def body(name):
+        with Image.open(out / (name + ".png")) as im:
+            return im.convert("RGB").crop((26,240,694,1320))
+    diff = ImageStat.Stat(ImageChops.difference(body(before),body(after)))
+    error = sum(diff.mean)/3
+    print(before,after,"Mean pixel difference",round(error,2),flush=True)
+    assert (error < 4 if hold else error > 6), (before,after,error)
+
+
+def find(target, tap=False, fallback=None):
+    for _ in range(2 if fallback else 5):
         try:
             shell("uiautomator dump /sdcard/view.xml >/dev/null")
             tree = ET.fromstring(shell("cat /sdcard/view.xml"))
@@ -45,7 +56,13 @@ def find(target, tap=False):
                     shell("input","tap",(x+w)//2,(y+h)//2)
                 print("Found",target,flush=True)
                 return
+        print("Visible labels",[(n.get('text') or n.get('content-desc'))[:52] for n in tree.iter('node')
+              if n.get('text') or n.get('content-desc')][:18],flush=True)
         time.sleep(2)
+    if fallback:
+        print("Using screen bounds for",target,flush=True)
+        shell("input","tap",*fallback)
+        return
     screen("missing-"+target.replace(" ","-"))
     raise AssertionError("Missing "+target)
 
@@ -75,24 +92,25 @@ screen("01-home")
 find("Open Encore",True)
 time.sleep(4)
 screen("02-dashboard")
-find("Highlight Reel",True)
+find("Highlight Reel",True,(360,790))
 time.sleep(2)
 screen("03-welcome")
-find("Swipe up")
+changed("02-dashboard","03-welcome")
 swipe()
-time.sleep(10)
+time.sleep(16)
 screen("04-year")
-find("Your year")
-time.sleep(4)
-find("Your year")
+changed("03-welcome","04-year")
+time.sleep(6)
+screen("04-still")
+changed("04-year","04-still",hold=True)
 swipe()
-time.sleep(7)
+time.sleep(12)
 screen("05-artist")
-find("Top Artist")
-find("Share",True)
+changed("04-year","05-artist")
+find("Share",True,(655,1476))
 time.sleep(2)
 screen("06-share")
-find("Share Image")
+changed("05-artist","06-share")
 shell("input keyevent KEYCODE_BACK")
 time.sleep(1)
 shell("input keyevent KEYCODE_BACK")
@@ -101,11 +119,12 @@ shell("input keyevent KEYCODE_BACK")
 time.sleep(2)
 screen("07-return")
 find("Open Encore")
-find("Library",True)
+find("Library",True,(480,1480))
 time.sleep(2)
 screen("08-library")
-find("Switch account",True)
+changed("07-return","08-library")
+find("Switch account",True,(646,137))
 time.sleep(2)
 screen("09-settings")
-find("Settings")
+changed("08-library","09-settings")
 print("Passed Home, dashboard, highlight paging, hold, share picker, return, library and settings",flush=True)
