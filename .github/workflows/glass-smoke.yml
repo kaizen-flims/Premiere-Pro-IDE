@@ -95,8 +95,16 @@ jobs:
             sleep 2
           done
           adb -e install -g smoke.apk
+          # Apply the same install-time verification as upstream's verifyDevInstall.
+          adb -e shell cmd package compile -m verify -f com.podium.air
           python3 -m pip install Pillow
-          python3 tests/GlassSmoke.py || { adb -e logcat -b crash -d | tail -70; exit 1; }
+          python3 tests/GlassSmoke.py || {
+            adb -e logcat -b crash -d | tail -70
+            adb -e dumpsys activity lastanr | head -30
+            adb -e logcat -d -s ActivityManager ActivityTaskManager Choreographer | grep -E 'ANR|Reason:|Displayed com.podium.air|Skipped .* frames' | tail -20
+            exit 1
+          }
+          adb -e logcat -b events -d | grep -E 'am_anr|am_crash' | tail -10 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
