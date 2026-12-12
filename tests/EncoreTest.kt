@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.replay.year
 
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.backup.CloudApi
 import com.music.bitchord.data.stats.*
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
@@ -56,5 +57,40 @@ class EncoreTest {
         assertEquals(6,h.cards.size)
         assertEquals("Artist 1, Artist 2, Artist 3, Artist 4, and more",h.stats.caption)
         assertEquals(song.song,h.clip(Moment.SONG))
+    }
+
+    @Test fun fiveSecondOpeningFillsBeforeDashboard() {
+        assertEquals(5000,OPEN_MS)
+        assertEquals(0f,dashboardReveal(.56f),0f)
+        assertEquals(1f,openingStep(.56f,0f,.56f),0f)
+        assertEquals(1f,dashboardReveal(1f),0f)
+        val frames = (0..500).map { dashboardReveal(it/500f) }
+        assertTrue(frames.zipWithNext().all { (a,b) -> b >= a && b-a < .01f })
+    }
+
+    @Test fun allReelPagesHoldTheirReadableFrameIndefinitely() {
+        Moment.entries.forEach { scene ->
+            var frame = 0f
+            repeat(1200) { frame = revealFrame(frame, 16_666_667L,scene) }
+            assertEquals(1f,frame,0f)
+            assertEquals(1f,revealFrame(frame, 3600_000_000_000L,scene),0f)
+        }
+    }
+
+    @Test fun playlistsSurviveDeviceHandoffAndMerge() {
+        val initial = StoredBucket(month="2026-12", playlists=listOf(NameEntry("Mix",ms=3_000L,id="PL123")))
+        val total = BucketMath.plus(initial,initial)
+        assertEquals(6_000L,total.playlists.single().ms)
+        assertEquals(initial.playlists,BucketMath.minus(total,initial).playlists)
+    }
+
+    @Test fun privateFileNamesCannotEscapePeerFolders() {
+        val id = "98fde032-55c8-42da-ba11-135b5a882f91"
+        assertEquals("2026-12",CloudApi.properties("replay-$id-2026-12.json.gz")["month"])
+        assertEquals(id,CloudApi.properties("device-$id.json.gz")["deviceId"])
+        listOf("device-../secret.json.gz","device-$id-2026-12.json.gz","replay-$id-2026-13.json.gz",
+            "replay-$id.json.gz","replay-$id-2026-01.json.gz/..").forEach {
+            assertTrue(runCatching { CloudApi.properties(it) }.isFailure)
+        }
     }
 }

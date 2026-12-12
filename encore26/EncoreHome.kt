@@ -1,6 +1,9 @@
 package com.music.bitchord.ui.replay.year
 
 import android.graphics.Canvas as NativeCanvas
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.util.LruCache
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -74,6 +77,36 @@ internal fun NativeCanvas.amber(w: Float, h: Float, phase: Float, shade: Boolean
     for (i in 6 downTo 1) stroke(.004f*i, 0x56fffff8, .77f + sin(phase)*.09f)
 }
 
+// Cache one transparent glyph mask per year. Software mask filtering also
+// works on API 26. Overlapping gradients feather the halo into the sharp
+// stroke over the curved shoulders of the digits, without a clipping seam.
+private val numerals = LruCache<Int, Bitmap>(3)
+
+private fun yearInk(year: Int, regular: Typeface): Bitmap {
+    numerals.get(year)?.let { return it }
+    val bitmap = Bitmap.createBitmap(800,500,Bitmap.Config.ARGB_8888)
+    val canvas = NativeCanvas(bitmap)
+    val label = year.shortYear()
+    val glyph = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = regular
+        textSize = 555f
+        letterSpacing = -.045f
+        textScaleX = 700f / measureText(label).coerceAtLeast(1f)
+    }
+    fun veil(blur: Float, from: Float, to: Float, a: Int, b: Int) {
+        glyph.maskFilter = if (blur > 0) BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL) else null
+        glyph.shader = LinearGradient(0f, from, 0f, to,
+            (a shl 24) or 0xfff6e8, (b shl 24) or 0xfff6e8, Shader.TileMode.CLAMP)
+        canvas.drawText(label,50f,450f,glyph)
+    }
+    veil(22f, 24f, 212f, 125, 0)
+    veil(10f, 66f, 235f, 213, 0)
+    veil(4f, 98f, 240f, 120, 0)
+    veil(0f, 56f, 216f, 0, 255)
+    numerals.put(year,bitmap)
+    return bitmap
+}
+
 // The resting card and the window overlay use the same drawing code. During
 // motion the lazy-list item reserves its height but draws no pixels.
 internal fun NativeCanvas.lettering(
@@ -93,28 +126,11 @@ internal fun NativeCanvas.lettering(
     val size = mix(w*.555f, targetSize, t)
     val y = mix(bounds.top+h*.708f, baseline, t)
     val left = mix(bounds.left+w*.035f, yearX, t)
-    paint.textSize = size
-    paint.typeface = if (t < .97f) regular else bold
-    val text = year.shortYear()
-    val maxWidth = mix(w*.70f, width*.104f, t)
-    paint.textScaleX = maxWidth / paint.measureText(text).coerceAtLeast(1f)
-    val blur = (1f-t)*w*.008f
-    if (blur > 1f) {
-        // Only the upper portion blooms. The lower stroke stays sharply defined.
-        val cut = y-size*.47f
-        save()
-        clipRect(0f, 0f, width, cut.coerceAtLeast(0f))
-        paint.shader = LinearGradient(0f, y-size*.76f, 0f, cut, 0x68fff7ee, -1, Shader.TileMode.CLAMP)
-        paint.alpha = 35
-        for (i in -4..4) drawText(text, left + i*blur*.5f, y + (i%3)*blur*.45f, paint)
-        restore()
-        paint.shader = null
-        save()
-        clipRect(0f, cut, width, y+size)
-    }
-    paint.color = 0xfffff6e8.toInt()
-    drawText(text, left, y, paint)
-    if (blur > 1f) restore()
+    val sx = mix(w*.70f, width*.104f, t)/700f
+    val sy = size/555f
+    val dst = RectF(left-50f*sx, y-450f*sy, left+750f*sx, y+50f*sy)
+    paint.isFilterBitmap = true
+    drawBitmap(yearInk(year,regular),null,dst,paint)
     if (t >= .3f) return
     paint.alpha = (255*(1-t/.3f)).toInt()
     paint.typeface = regular
@@ -176,6 +192,9 @@ internal fun EncoreHost(state: EncoreState, pauseMusic: () -> Unit, play: (List<
     var share by remember { mutableStateOf<Moment?>(null) }
     var replayKey by remember { mutableIntStateOf(0) }
     val motion = remember { Animatable(0f) }
+    val dashboardVisible by remember { derivedStateOf { motion.value >= .56f } }
+    val moving by remember { derivedStateOf { motion.value < 1f } }
+    val reduceMotion by com.music.bitchord.data.settings.AppSettings.reduceAnimation.collectAsState()
     val phase = amberPhase(state.phase)
     val resources = LocalContext.current.resources
     val bold = remember { resources.getFont(R.font.sf_pro_display_semibold) }
@@ -184,11 +203,14 @@ internal fun EncoreHost(state: EncoreState, pauseMusic: () -> Unit, play: (List<
     val caption = remember { home.summary.caption }
     var root by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     LaunchedEffect(closing) {
-        if (closing) {
+        if (reduceMotion) {
+            motion.snapTo(if (closing) 0f else 1f)
+            if (closing) state.opened = false
+        } else if (closing) {
             motion.animateTo(0f, tween((motion.value*540).toInt(), easing = FastOutSlowInEasing))
             state.phase = phase.value
             state.opened = false
-        } else motion.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
+        } else motion.animateTo(1f, tween(OPEN_MS, easing = LinearEasing))
     }
     BackHandler {
         when {
@@ -202,10 +224,10 @@ internal fun EncoreHost(state: EncoreState, pauseMusic: () -> Unit, play: (List<
         val w = maxWidth
         val top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
         val safe = with(androidx.compose.ui.platform.LocalDensity.current) { top.toPx() }
-        if (motion.value >= .53f) {
+        if (dashboardVisible) {
             // Occlude the feed completely while the two backgrounds blend.
             Spacer(Modifier.fillMaxSize().background(ink))
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((motion.value-.53f)/.47f).coerceIn(0f,1f) }) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = dashboardReveal(motion.value) }) {
                 EncoreDashboard(highlights, state.years,
                     onYear = { data = it; month = null }, onMonth = { month = it },
                     onReel = { pauseMusic(); replayKey++; reel = true },
@@ -218,18 +240,18 @@ internal fun EncoreHost(state: EncoreState, pauseMusic: () -> Unit, play: (List<
         }
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Encore ${data.year}" }) {
             val p = motion.value
-            val t = (p/.85f).coerceAtMost(1f)
+            val t = openingStep(p,.025f,.94f)
             val c = drawContext.canvas.nativeCanvas
             val from = origin.translate(androidx.compose.ui.geometry.Offset(-root.x, -root.y))
             if (p < 1f) {
-                val b = (p/.53f).coerceAtMost(1f)
+                val b = openingStep(p,0f,.56f)
                 val box = RectF(mix(from.left,0f,b), mix(from.top,0f,b),
                     mix(from.right,size.width,b), mix(from.bottom,size.height,b))
                 val radius = from.width*.035f*(1f-b)
                 c.save()
                 c.clipPath(Path().apply { addRoundRect(box, radius, radius, Path.Direction.CW) })
                 c.translate(box.left, box.top)
-                val layer = c.saveLayerAlpha(0f,0f,box.width(),box.height(),(255*((1f-p)/.47f).coerceIn(0f,1f)).toInt())
+                val layer = c.saveLayerAlpha(0f,0f,box.width(),box.height(),(255*(1f-dashboardReveal(p))).toInt())
                 c.amber(box.width(), box.height(), phase.value, true)
                 c.restoreToCount(layer)
                 c.restore()
@@ -237,7 +259,7 @@ internal fun EncoreHost(state: EncoreState, pauseMusic: () -> Unit, play: (List<
             c.lettering(RectF(from.left,from.top,from.right,from.bottom), size.width, safe, t,
                 if (closing) home.year else data.year, bold, regular, caption)
         }
-        if (motion.value < 1f) Box(Modifier.fillMaxSize().pointerInput(Unit) {
+        if (moving) Box(Modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
         })
         if (reel || share != null) key(replayKey) {

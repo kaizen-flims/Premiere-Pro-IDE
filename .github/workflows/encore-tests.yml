@@ -32,9 +32,16 @@ jobs:
           python3 tools/rebrand_android.py android branding
           python3 tools/patch_podium_air_identity.py android
           python3 tools/patch_podium_encore26.py android
+          python3 tools/patch_podium_cloud.py android
           cp tests/EncoreTest.kt android/app/src/test/java/com/music/bitchord/
       - name: Run Encore regression tests
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testProdReleaseUnitTest --tests 'com.music.bitchord.ui.replay.year.EncoreTest'
+          ./gradlew --no-daemon :app:testProdReleaseUnitTest --tests 'com.music.bitchord.ui.replay.year.EncoreTest' --tests 'com.music.bitchord.data.backup.SyncPlannerTest' --tests 'com.music.bitchord.data.stats.BucketMathTest'
+          python3 - <<'PYTEST'
+          import pathlib, xml.etree.ElementTree as ET
+          for path in pathlib.Path('app/build/test-results').rglob('TEST-*.xml'):
+              root = ET.parse(path).getroot()
+              print(root.get('name'), root.get('tests'), "tests,", root.get('failures'), "failures")
+          PYTEST
