@@ -2,7 +2,7 @@ package com.music.bitchord.ui.replay.year
 
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.backup.CloudApi
-import com.music.bitchord.ui.components.PodiumCurve
+import com.music.bitchord.data.settings.*
 import com.music.bitchord.data.stats.*
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
@@ -119,26 +119,41 @@ class EncoreTest {
         assertTrue(pageScale(9f) > .9f)
     }
 
-    @Test fun kitEventsAndOriginalDialogCurve() {
-        val dock = com.music.bitchord.ui.components.KitSpec("dock",listOf("Home","Library"),0f)
-        assertTrue(dock.accepts(1f))
-        for (n in listOf(-1f,.3f,2f,Float.NaN,Float.POSITIVE_INFINITY)) assertFalse(dock.accepts(n))
-        assertTrue(dock.copy(kind="range").accepts(.4f))
-        assertFalse(dock.copy(kind="switch").accepts(.4f))
-        assertEquals(0f,PodiumCurve.dialog(0f),0f)
-        assertEquals(1.094f,PodiumCurve.dialog(.4f),.0001f)
-        assertEquals(1f,PodiumCurve.dialog(1f),0f)
+    @Test fun pagesSlideInDockOrderAndReverseOnBack() {
+        for (start in 0..4) for (end in 0..4) if(start!=end) {
+            val expected = if (end>start) 1 else -1
+            assertEquals(expected,pageDirection(start,end,3,0,false))
+            assertEquals(-expected,pageDirection(start,end,0,0,true))
+        }
+        assertEquals(-1,pageDirection(2,2,3,2,false))
+        assertEquals(1,pageDirection(2,2,2,3,false))
     }
 
-    @Test fun glassEdgesSettleWithoutChangingTheirBounds() {
-        assertEquals(0f,PodiumCurve.bell(0f),0f)
-        assertEquals(0f,PodiumCurve.bell(1f),0f)
-        assertEquals(1f,PodiumCurve.bell(.5f),0f)
-        val path = (0..100).map { PodiumCurve.travel(it/100f) }
-        assertEquals(1f,path.last(),0f)
-        assertTrue(path.zipWithNext().all { (a,b) -> a < b })
-        assertTrue(PodiumCurve.press(48f,48f,1f) > PodiumCurve.press(400f,48f,1f))
-        assertTrue(PodiumCurve.press(48f,48f,1f) in 1.01f..1.081f)
-        assertEquals(1f,PodiumCurve.press(400f,48f,0f),0f)
+    @Test fun nativeGlassRoundTripsAndKeepsScopesIndependent() {
+        val base=GlassPreferences()
+        assertEquals(8,base.bar.blur)
+        assertEquals(14,base.lens.amount)
+        assertEquals(base,GlassPreferences.decode(null))
+        assertEquals(base,GlassPreferences.decode("broken"))
+        val custom=base.copy(top=true,icons=0xabcdef,slideMs=500,
+            bar=base.bar.copy(finish=GlassFinish.Clear),lens=base.lens.copy(blur=7),bendIcons=false)
+        assertTrue(custom.topDock)
+        assertFalse(custom.copy(layout=DockLayout.Classic).topDock)
+        assertEquals(custom,GlassPreferences.decode(custom.encode()))
+        assertEquals(base.surfaces,custom.surfaces)
+        assertFalse(custom.bar.finish.blurs)
+        assertTrue(custom.bar.refracts)
+        assertFalse(custom.bar.copy(height=0).refracts)
+        assertFalse(custom.bar.copy(finish=GlassFinish.Frosted).refracts)
+    }
+
+    @Test fun malformedGlassValuesAreClamped() {
+        val stored=GlassPreferences.decode("""{"bar":{"height":-8,"radius":80},"lens":{"blur":119,"tint":111,"amount":90},"slideMs":0,"unused":true}""")
+        assertEquals(0,stored.bar.height)
+        assertEquals(50,stored.bar.radius)
+        assertEquals(24,stored.lens.blur)
+        assertEquals(32,stored.lens.amount)
+        assertEquals(100,stored.lens.tint)
+        assertEquals(180,stored.slideMs)
     }
 }
