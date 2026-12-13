@@ -5,8 +5,10 @@ on:
     paths: ['tests/GlassSmoke.py', '.github/workflows/glass-smoke.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
   smoke:
+    if: "!startsWith(github.event.head_commit.message, 'Recheck emulator artifact ')"
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -49,6 +51,7 @@ jobs:
   exercise:
     runs-on: ubuntu-24.04
     needs: smoke
+    if: always() && (needs.smoke.result == 'success' || needs.smoke.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -61,8 +64,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
+        if: needs.smoke.result == 'success'
         with:
           name: emulator-only
+      - id: previous
+        if: needs.smoke.result == 'skipped'
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          [[ "$MESSAGE" =~ ^Recheck[[:space:]]emulator[[:space:]]artifact[[:space:]]([0-9]+) ]]
+          echo "run=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: needs.smoke.result == 'skipped'
+        with:
+          name: emulator-only
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.run }}
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
@@ -90,8 +107,8 @@ jobs:
             sleep 2
           done
           timeout 100 adb -e install -g smoke.apk
-          # Apply the same install-time verification as upstream's verifyDevInstall.
-          timeout 100 adb -e shell cmd package compile -m verify -f com.podium.air
+          # Compile the unoptimized debug package before running navigation on software graphics.
+          timeout 180 adb -e shell cmd package compile -m speed -f com.podium.air | grep -q Success
           python3 -m pip install Pillow
           python3 tests/GlassSmoke.py || {
             timeout 8 adb -e logcat -d -s Chromium chromium WebViewFactory OpenGLRenderer | grep -Ei 'error|GL|version' | tail -18 || true

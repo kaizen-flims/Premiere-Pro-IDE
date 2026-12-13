@@ -109,7 +109,11 @@ if mode=="settings":
     screen("10-settings")
     for i in range(4):
         shell("uiautomator dump /sdcard/view.xml >/dev/null")
-        if 'Liquid Glass' in shell("cat /sdcard/view.xml"): break
+        tree=ET.fromstring(shell("cat /sdcard/view.xml"))
+        # Compose also exposes rows that are just behind the floating dock.
+        if any(n.get("text")=="Liquid Glass" and
+               180<int(re.findall(r"\d+",n.get("bounds"))[1])<1260
+               for n in tree.iter('node')): break
         shell("input swipe 330 1160 330 610 650")
         time.sleep(1)
     find("Liquid Glass", True)
