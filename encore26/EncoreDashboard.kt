@@ -53,9 +53,10 @@ private val rounded = RoundedCornerShape(12.dp)
 // Only read a sibling's recorded pixels. The feed isn't the backdrop of a reel.
 @Composable
 internal fun rememberEncoreLens(): LayerBackdrop? {
-    val material = LocalPodiumMaterial.current
+    val active = com.music.bitchord.ui.components.LocalLiquidGlassEnabled.current
+    val reduced by com.music.bitchord.data.settings.AppSettings.reduceDynamicBlur.collectAsState()
     val low by com.music.bitchord.data.settings.AppSettings.glassPerformance.collectAsState()
-    return if (material.blur && !low) rememberLayerBackdrop() else null
+    return if (active && !reduced && !low && com.music.bitchord.ui.components.isGlassSupported()) rememberLayerBackdrop() else null
 }
 
 internal fun Modifier.recordEncore(source: LayerBackdrop?): Modifier =
@@ -64,7 +65,7 @@ internal fun Modifier.recordEncore(source: LayerBackdrop?): Modifier =
 @Composable
 internal fun Modifier.encoreLens(source: LayerBackdrop? = null): Modifier =
     if (source != null) clip(CircleShape).liquidGlass(CircleShape,glass,source)
-    else clip(CircleShape).podiumFill(CircleShape,glass,0f)
+    else clip(CircleShape).background(glass,CircleShape)
 
 
 @Composable
@@ -144,7 +145,7 @@ internal fun EncoreDashboard(
                     items(listOf<YearMonth?>(null) + h.year.monthSummaries.keys) { m ->
                         Label(m?.shortName ?: year.toString(), heading,
                             Modifier.clip(CircleShape).clickable { onMonth(m) }
-                                .then(if (h.month == m) Modifier.podiumFill(CircleShape,glass) else Modifier)
+                                .then(if (h.month == m) Modifier.background(glass,CircleShape) else Modifier)
                                 .padding(horizontal = 10.dp,vertical = 8.dp),
                             if (h.month == m) Color.White else sub)
                     }
@@ -152,40 +153,33 @@ internal fun EncoreDashboard(
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             key(year, h.month) {
-                LazyColumn(Modifier.fillMaxSize().podiumEnter(PodiumOpen.Page), contentPadding = PaddingValues(top = w*.064f, bottom = 54.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = w*.064f, bottom = 54.dp)) {
                     item {
-                        val native: @Composable () -> Unit = {
-                            val phase = amberPhase()
-                            val hero = rememberEncoreLens()
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rounded)
-                                .clickable(enabled = !stats.isEmpty, onClick = onReel), contentAlignment = Alignment.Center) {
-                                Canvas(Modifier.matchParentSize().recordEncore(hero)) {
-                                    drawContext.canvas.nativeCanvas.amber(size.width, size.height, phase.value, false)
-                                }
-                                Column(Modifier.padding(horizontal = w*.055f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Label(when {
-                                        stats.isEmpty -> "Play music to start your Encore."
-                                        h.month == null -> "Encore your year in music."
-                                        else -> "Encore your month in music."
-                                    }, title, lines = 3, center = true)
-                                    if (!stats.isEmpty) {
-                                        Spacer(Modifier.height(w*.044f))
-                                        Row(Modifier.podiumTouch().encoreLens(hero)
-                                            .padding(horizontal = w*.045f, vertical = w*.014f),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(w*.043f), tint = Color.White)
-                                            Spacer(Modifier.width(4.dp))
-                                            Label("Highlight Reel", heading)
-                                        }
+                        val phase = amberPhase()
+                        val hero = rememberEncoreLens()
+                        Box(Modifier.padding(horizontal = gutter).fillMaxWidth().aspectRatio(1f).clip(rounded)
+                            .clickable(enabled = !stats.isEmpty, onClick = onReel), contentAlignment = Alignment.Center) {
+                            Canvas(Modifier.matchParentSize().recordEncore(hero)) {
+                                drawContext.canvas.nativeCanvas.amber(size.width, size.height, phase.value, false)
+                            }
+                            Column(Modifier.padding(horizontal = w*.055f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Label(when {
+                                    stats.isEmpty -> "Play music to start your Encore."
+                                    h.month == null -> "Encore your year in music."
+                                    else -> "Encore your month in music."
+                                }, title, lines = 3, center = true)
+                                if (!stats.isEmpty) {
+                                    Spacer(Modifier.height(w*.044f))
+                                    Row(Modifier.encoreLens(hero)
+                                        .padding(horizontal = w*.045f, vertical = w*.014f),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(w*.043f), tint = Color.White)
+                                        Spacer(Modifier.width(4.dp))
+                                        Label("Highlight Reel", heading)
                                     }
                                 }
                             }
                         }
-                        val bounds = Modifier.padding(horizontal = gutter).fillMaxWidth().aspectRatio(1f).clip(rounded)
-                        if (stats.isEmpty) Box(bounds) { native() }
-                        else KitControl(KitSpec("hero", listOf(
-                            if (h.month == null) "Encore your year in music." else "Encore your month in music.",
-                            "Highlight Reel"), 0f), bounds, { onReel() }, native)
                     }
                     if (stats.isEmpty) return@LazyColumn
                     if (stats.artists.isNotEmpty()) item {
@@ -263,7 +257,7 @@ private fun Chart(title: String, rows: List<RankedEntry>, w: Dp, artists: Boolea
             Column(Modifier.width(w * if (artists) .462f else .337f).clickable { all = true },
                 horizontalAlignment = if (circles) Alignment.CenterHorizontally else Alignment.Start) {
                 if (artists) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(.75f).podiumFacet(RoundedCornerShape(10),false).clip(RoundedCornerShape(10))) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(.75f).clip(RoundedCornerShape(10))) {
                         Cover(entry.artworkUrl, Modifier.matchParentSize())
                         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                             listOf(glass,Color.Transparent,Color.Transparent,Color.Black.copy(.92f)))))
@@ -291,7 +285,7 @@ private fun Chart(title: String, rows: List<RankedEntry>, w: Dp, artists: Boolea
 private fun Ranking(title: String, rows: List<RankedEntry>, dismiss: () -> Unit,
                     monthly: Boolean = false, play: ((Int) -> Unit)? = null) {
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).podiumEnter().clip(rounded).podiumFill(rounded,ink,.03f).padding(14.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).clip(rounded).background(ink,rounded).padding(14.dp)) {
             Label(title, 21f, lines = 2)
             LazyColumn(Modifier.weight(1f)) {
                 items(rows.size) { i ->
@@ -307,9 +301,7 @@ private fun Ranking(title: String, rows: List<RankedEntry>, dismiss: () -> Unit,
                     }
                 }
             }
-            KitControl(KitSpec("button",listOf("Done"),1f),Modifier.fillMaxWidth().height(56.dp),{ dismiss() }) {
-                TextButton(dismiss) { Label("Done", 15f) }
-            }
+            TextButton(dismiss) { Label("Done", 15f) }
         }
     }
 }
@@ -354,7 +346,7 @@ private fun SongChart(h: Highlights, w: Dp, monthly: Boolean, onPlay: (Int) -> U
 
 @Composable
 private fun MilestoneCard(ring: Milestone, w: Dp) {
-    Column(Modifier.width(w*.46f).clip(rounded).podiumFill(rounded,Color(0xff191919))
+    Column(Modifier.width(w*.46f).clip(rounded).background(Color(0xff191919),rounded)
         .border(1.dp, Color(0xff313131), rounded).padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val hue = ((ring.minutes/2500*73+210)%360).toFloat()
         val accent = Color.hsv(hue, .6f, 1f)

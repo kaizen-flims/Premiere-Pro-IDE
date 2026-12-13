@@ -63,7 +63,7 @@ internal fun EncoreReel(h: Highlights, reel: Boolean, share: Moment?, onShare: (
             }
         }
     }
-    Box(Modifier.fillMaxSize().podiumEnter(PodiumOpen.Page).background(Color.Black).safeDrawingPadding()
+    Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
         if (reel) Playback(h, renderer, { loaded }, share != null, onShare)
         if (share != null) ShareCards(h,renderer,loaded,share)
@@ -186,7 +186,7 @@ private fun Playback(h: Highlights, renderer: EncoreRenderer, loaded: () -> Int,
             if (paused) Control(Icons.Rounded.PlayArrow,"Resume",Modifier.align(Alignment.Center)) { paused = false }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom=14.dp)
-            .podiumEnter(PodiumOpen.Toast).encoreLens(scenes).clickable(onClickLabel = "Next", onClick = ::next)
+            .encoreLens(scenes).clickable(onClickLabel = "Next", onClick = ::next)
             .padding(horizontal=14.dp,vertical=9.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.KeyboardArrowUp,null,Modifier.size(18.dp),tint=Color.White)
             Spacer(Modifier.width(4.dp))
@@ -225,7 +225,7 @@ private fun ShareCards(h: Highlights, renderer: EncoreRenderer, loaded: Int, ini
     val current = h.cards[pager.currentPage]
     val enabled = selected.isNotEmpty() && !exporting && loaded >= h.images.size
     val reduced by AppSettings.reduceAnimation.collectAsState()
-    BoxWithConstraints(Modifier.fillMaxSize().podiumEnter(PodiumOpen.Sheet)
+    BoxWithConstraints(Modifier.fillMaxSize()
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
         .background(if (current==Moment.YEAR) Color(0xff404040)
         else Color(current.tone).copy(alpha=.95f).compositeOver(Color.Black))) {
@@ -247,7 +247,7 @@ private fun ShareCards(h: Highlights, renderer: EncoreRenderer, loaded: Int, ini
                         rotationY = (delta*8f).coerceIn(-8f,8f)
                         cameraDistance = 20f*density
                     }
-                }.podiumFacet(RoundedCornerShape(14.dp),false).clip(RoundedCornerShape(14.dp)).clickable(enabled = !exporting) {
+                }.clip(RoundedCornerShape(14.dp)).clickable(enabled = !exporting) {
                     selected = if (m in selected) selected-m else selected+m
                 }.semantics { contentDescription = m.title + if (m in selected) ", selected" else "" }) {
                     key(loaded) {

@@ -138,17 +138,6 @@ jobs:
       - name: Install PodiumAir Cloud accounts and sync
         run: python3 tools/patch_podium_cloud.py android
 
-      - uses: actions/checkout@v4
-        with:
-          repository: bilalgursen/liquid-glass
-          ref: ce60ac1563d41a28db965233eeb793e6608b7774
-          path: kit-source
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Bundle the original WebGL2 kit offline
-        run: bash webglass/build.sh kit-source android
       - name: Install native glass and motion
         run: python3 tools/patch_podium_glass.py android
 
@@ -189,7 +178,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Podium Air 2.1.15 with Podium Encore 26
+      - name: Build Podium Air 2.1.16 with Podium Encore 26
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -204,23 +193,19 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='20' versionName='2.1.15'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='21' versionName='2.1.16'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          # Verify the actual packaged page and all dependency notices.
-          for entry in index.html notices/{Liquid-Glass-UI,react,react-dom,scheduler,ui-sdk-core,ui-sdk-react,tailwindcss}.txt; do
-            test -s "android/app/src/main/assets/glass/$entry"
-            unzip -p "$APK" "assets/glass/$entry" | cmp - "android/app/src/main/assets/glass/$entry"
-          done
-          echo "Verified local WebGL2 page and all seven packaged notices"
-          cp "$APK" Podium-Air-v2.1.15.apk
-          ls -lh Podium-Air-v2.1.15.apk
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-entries"
+          if grep -q '^assets/glass/' "$RUNNER_TEMP/apk-entries"; then exit 1; fi
+          cp "$APK" Podium-Air-v2.1.16.apk
+          ls -lh Podium-Air-v2.1.16.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.15
-          path: Podium-Air-v2.1.15.apk
+          name: Podium-Air-v2.1.16
+          path: Podium-Air-v2.1.16.apk
           if-no-files-found: error
           retention-days: 14
