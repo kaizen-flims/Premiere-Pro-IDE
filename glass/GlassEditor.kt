@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,15 +40,25 @@ private fun hex(value:Int) = value.toString(16).padStart(6,'0').uppercase()
 }
 
 @Composable private fun Pick(label:String, options:List<String>, index:Int, change:(Int)->Unit) {
-    Text(label,inset.padding(vertical=8.dp),style=MaterialTheme.typography.titleSmall)
-    SegmentedControl(options,index,change,inset.fillMaxWidth().padding(bottom=12.dp))
+    Text(label,inset.padding(vertical=8.dp),style=MaterialTheme.typography.titleSmall,
+        color=MaterialTheme.colorScheme.onSurface)
+    // Keep the full set visible on phones and when larger text is enabled.
+    BoxWithConstraints(inset.fillMaxWidth().padding(bottom=12.dp)) {
+        if (options.size==4 && maxWidth < 374.dp * LocalDensity.current.fontScale) {
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                SegmentedControl(options.take(2),index,change)
+                SegmentedControl(options.drop(2),index-2,{ change(it+2) })
+            }
+        } else SegmentedControl(options,index,change)
+    }
 }
 
 @Composable private fun Level(title:String, value:Int, high:Int, suffix:String=" dp", low:Int=0,
                               step:Int=1, change:(Int)->Unit) {
     Column(inset.fillMaxWidth().padding(top=6.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(title,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+            Text(title,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,
+                color=MaterialTheme.colorScheme.onSurface)
             Text("$value$suffix",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
         }
         Slider(value=value.toFloat(),onValueChange={change((it+.5f).toInt())},
@@ -101,7 +112,7 @@ private fun hex(value:Int) = value.toString(16).padStart(6,'0').uppercase()
             if(controls) {
                 val shape=RoundedCornerShape(percent=state.surfaces.radius)
                 Text("Encore ’26",Modifier.clip(shape).liquidGlass(shape).padding(horizontal=22.dp,vertical=15.dp),
-                    style=MaterialTheme.typography.titleMedium)
+                    style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onSurface)
             } else if(state.layout!=DockLayout.Classic) {
                 GlassNavBar(tabs,tab,{tab=it},scroll,null,false,false,{},{},{},{},preview=true)
             } else {
