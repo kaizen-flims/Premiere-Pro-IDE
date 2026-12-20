@@ -12,26 +12,23 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.backup.DriveBackup
+import com.music.bitchord.data.backup.CloudGoogle
+import com.music.bitchord.data.backup.CloudAuth
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun CloudAccount(
+private fun LegacyAccount(
     current: String?, deleting: Boolean, onDismiss: () -> Unit, onDone: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    var create by remember { mutableStateOf(current == null && !deleting) }
     var username by remember { mutableStateOf(current.orEmpty()) }
     var password by remember { mutableStateOf("") }
-    var repeat by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
-    val action = when {
-        deleting -> "Delete account"
-        create -> "Create account"
-        else -> "Sign in"
-    }
+    val action = if (deleting) "Delete account" else "Sign in"
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(if (deleting) "Delete PodiumAir account?" else "PodiumAir Cloud") },
@@ -39,25 +36,15 @@ internal fun CloudAccount(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when {
                     deleting -> "Enter your password to permanently delete this account and all its cloud backups. Listening on this phone stays here."
-                    create -> "Create a PodiumAir account to back up your listening history and selected settings to Supabase. Save your password. There is no email reset."
-                    else -> "Sign in with your PodiumAir account to sync listening history and selected settings."
+                    else -> "Sign in with your previous PodiumAir username and password, then link Google in Cloud settings."
                 })
                 OutlinedTextField(username,{ username = it.trim().lowercase().take(24) },
                     label = { Text("Username") }, enabled = !busy && current == null, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
-                if (create) Text("3–24 letters, numbers or underscores",style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(password,{ password = it }, enabled = !busy, singleLine = true,
-                    label = { Text(if (create) "Password · 10+ characters" else "Password") },
+                    label = { Text("Password") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                if (create) OutlinedTextField(repeat,{ repeat = it }, enabled = !busy, singleLine = true,
-                    label = { Text("Confirm password") }, visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                if (current == null && !deleting) TextButton(enabled = !busy, onClick = {
-                    create = !create
-                    failure = null
-                    repeat = ""
-                }) { Text(if (create) "Already registered? Sign in" else "Create a PodiumAir account") }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -68,11 +55,9 @@ internal fun CloudAccount(
                 failure = null
                 scope.launch {
                     try {
-                        require(!create || password == repeat) { "Passwords do not match." }
                         if (deleting) DriveBackup.deleteAccount(context,username,password)
-                        else DriveBackup.signIn(context,username,password,create)
+                        else DriveBackup.signIn(context,username,password,false)
                         password = ""
-                        repeat = ""
                         onDone()
                     } catch (e: CancellationException) {
                         throw e
@@ -88,4 +73,70 @@ internal fun CloudAccount(
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
     )
+}
+
+
+@Composable
+internal fun CloudAccount(
+    current: String?, deleting: Boolean, onDismiss: () -> Unit, onDone: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val status by CloudGoogle.status.collectAsState()
+    var legacy by rememberSaveable { mutableStateOf(current != null && !CloudAuth.isGoogle(current)) }
+    var started by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val initialSuccess = rememberSaveable { status.success }
+    LaunchedEffect(status.success) {
+        if (started && status.success != 0L && status.success != initialSuccess) onDone()
+    }
+    if (legacy) {
+        LegacyAccount(current, deleting, onDismiss, onDone)
+    } else if (deleting) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) onDismiss() },
+            title = { Text("Delete PodiumAir account?") },
+            text = {
+                Column {
+                    Text("This permanently deletes your PodiumAir Cloud account and its backups. Music and listening history on this phone stay here.")
+                    failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            DriveBackup.deleteGoogleAccount(context)
+                            onDone()
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { failure = "Account deletion could not be completed. Try again." }
+                        finally { busy = false }
+                    }
+                }) { Text("Delete account", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
+        )
+    } else {
+        AlertDialog(
+            onDismissRequest = { if (!status.busy) onDismiss() },
+            title = { Text("PodiumAir Cloud") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Sign in with Google to back up your listening history and settings. Your YouTube Music account is separate.")
+                    if (status.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (started) status.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (current == null) TextButton(onClick = { legacy = true }) { Text("Already have a PodiumAir username?") }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !status.busy, onClick = {
+                    started = true
+                    scope.launch { CloudGoogle.start(context) }
+                }) { Text("Sign in with Google") }
+            },
+            dismissButton = { TextButton(enabled = !status.busy, onClick = onDismiss) { Text("Cancel") } },
+        )
+    }
 }

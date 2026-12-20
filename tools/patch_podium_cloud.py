@@ -29,6 +29,7 @@ for name in ["Api", "Auth"]:
     (backup / f"Drive{name}.kt").unlink()
     shutil.copyfile(root / f"Cloud{name}.kt", backup / f"Cloud{name}.kt")
 shutil.copyfile(root / "CloudAccount.kt", screens / "CloudAccount.kt")
+shutil.copyfile(root / "CloudGoogle.kt", backup / "CloudGoogle.kt")
 gradle = project / "app/build.gradle.kts"
 gradle.write_text(section(gradle.read_text(), "    // ---- Google Drive backup:", "    // Opens the watch app", ""))
 
@@ -56,6 +57,34 @@ s = section(s, "    // ---- Account", "    // ---- Devices", """    // Account t
             _settings.value.needsDevice && found.isEmpty()
         }
         if (first) chooseNewDevice(app)
+    }
+
+    // A linked identity must resolve to the same Auth UUID. Preserve device
+    // identity and RLS ownership; no backup rows need to be copied or renamed.
+    suspend fun completeGoogle(context: Context, previous: String?, expected: String?,
+                               code: String, verifier: String) {
+        val app = context.applicationContext
+        val (connectedAccount, first) = running.withLock {
+            check(_settings.value.account == previous) { "Account changed during sign-in." }
+            val session = CloudAuth.exchangeGoogle(app,code,verifier,expected)
+            save { it.copy(account = session.account, accountName = session.displayName,
+                needsSignIn = false, lastError = null) }
+            session.account to _settings.value.needsDevice
+        }
+        // Cloud/device discovery should not block the onboarding transition.
+        scope.launch {
+            refreshDevices(app)
+            val found = _devices.value
+            if (first && _settings.value.account == connectedAccount && found is Devices.Loaded && found.list.isEmpty()) chooseNewDevice(app)
+        }
+    }
+
+    suspend fun deleteGoogleAccount(context: Context) {
+        running.withLock {
+            val account = requireNotNull(_settings.value.account)
+            CloudAuth.removeGoogle(context,account)
+            leave(context.applicationContext)
+        }
     }
 
     private suspend fun leave(context: Context): String? = withContext(Dispatchers.IO + NonCancellable) {
@@ -125,16 +154,103 @@ path.write_text(s)
 path = backup / "ReplaySync.kt"
 s = path.read_text().replace("DriveApi", "CloudApi").replace(".DriveFile", ".CloudFile").replace(".md5", ".digest")
 s = re.sub(r"^ +(?:properties = mapOf|existingId = ).*\n", "", s, flags=re.M)
-s = change(s, "    private const val KIND =", """    // Keep login, networking, third-party account and device preferences local.
-    private val syncedKeys = setOf("audio_quality_wifi","audio_quality_cellular","audio_quality_download",
-        "crossfade_seconds","skip_silence","loudness_normalization","playback_speed","theme_mode","app_font",
-        "autoplay","reduce_animation","hide_lyrics_preview","liquid_glass","progressive_blur","animated_canvas",
-        "player_theme","full_bleed_artwork","lyrics_blur")
-    private const val KIND =""")
-s = s.replace("AppSettings.exportPrefs().mapNotNull", "AppSettings.exportPrefs().filterKeys { it in syncedKeys }.mapNotNull")
+s = change(s, "import com.music.bitchord.data.settings.AppSettings\n", """import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.AppFont
+import com.music.bitchord.data.settings.AudioQuality
+import com.music.bitchord.data.settings.DownloadQuality
+import com.music.bitchord.data.settings.EqualizerMode
+import com.music.bitchord.data.settings.GlassPreferences
+import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.settings.LibraryViewType
+import com.music.bitchord.data.settings.LocalMusicSort
+import com.music.bitchord.data.settings.PlayerTheme
+import com.music.bitchord.data.settings.ThemeMode
+import com.music.bitchord.playback.EqLayout
+""")
+s = change(s, "object ReplaySync {", """// Only deliberately enumerated, portable settings can leave this device.
+// A new preference is local by default until reviewed; credential, identity,
+// filesystem, third-party service, network and hardware settings never enter
+// the backup policy just because they share the AppSettings preference file.
+internal object CloudPreferences {
+    private val booleanKeys = setOf(
+        "smart_fade_enabled", "automix_art_transition", "automix_mini_art_transition",
+        "sleep_timer_fade_out", "skip_silence", "loudness_normalization",
+        "loudness_off_on_speaker", "equalizer_enabled", "equalizer_focused",
+        "autoplay", "shuffle_enabled", "show_nerd_stats", "show_best_part",
+        "show_listen_together_button", "reduce_animation", "stop_on_task_removed",
+        "hide_volume_bar", "hide_status_bar_in_player", "hide_song_status",
+        "hide_lyrics_preview", "lyrics_card_logo", "show_queue_history",
+        "swipe_to_play_next", "dont_repeat_suggestions", "prefer_music_only",
+        "hide_recents", "hide_home_videos", "hide_top_picks", "hide_home_moods",
+        "square_video_thumbnails", "smart_version_alignment", "reduce_dynamic_blur",
+        "disable_blend_effects", "liquid_glass", "glass_performance",
+        "progressive_blur", "lyrics_blur", "animated_canvas",
+        "disable_spotify_canvas", "spotify_canvas_auto_hide", "prioritize_spotify_canvas",
+        "full_bleed_artwork", "full_bleed_detail_artwork", "show_total_duration",
+        "synced_lyrics", "prioritize_syllable_sync", "replay_genres", "filter_non_music_audio",
+    )
+    private val enumKeys = mapOf(
+        "audio_quality_wifi" to AudioQuality.entries.map { it.name }.toSet(),
+        "audio_quality_cellular" to AudioQuality.entries.map { it.name }.toSet(),
+        "audio_quality_download" to DownloadQuality.entries.map { it.name }.toSet(),
+        "theme_mode" to ThemeMode.entries.map { it.name }.toSet(),
+        "app_font" to AppFont.entries.map { it.name }.toSet(),
+        "equalizer_mode" to EqualizerMode.entries.map { it.name }.toSet(),
+        "player_theme" to PlayerTheme.entries.map { it.name }.toSet(),
+        "local_music_sort" to LocalMusicSort.entries.map { it.name }.toSet(),
+        "downloaded_music_sort" to LocalMusicSort.entries.map { it.name }.toSet(),
+        "library_sort" to LibrarySort.entries.map { it.name }.toSet(),
+        "local_music_view_type" to LibraryViewType.entries.map { it.name }.toSet(),
+        "downloaded_music_view_type" to LibraryViewType.entries.map { it.name }.toSet(),
+    )
+    private val integerRanges = mapOf(
+        "crossfade_seconds" to 0..12,
+        "upgrade_length_slack_seconds" to 0..10,
+        "equalizer_tone_x" to -EqLayout.TONE_STEPS..EqLayout.TONE_STEPS,
+        "equalizer_tone_y" to -EqLayout.TONE_STEPS..EqLayout.TONE_STEPS,
+        "repeat_mode" to 0..2,
+        "lyrics_offset_ms" to -5000..5000,
+    )
+    private val glassJson = Json { ignoreUnknownKeys = true }
+
+    private fun clean(key: String, value: Any?): Any? = when {
+        key in booleanKeys -> value as? Boolean
+        key in enumKeys -> (value as? String)?.takeIf { it in enumKeys.getValue(key) }
+        key in integerRanges -> (value as? Int)?.takeIf { it in integerRanges.getValue(key) }
+        key == "playback_speed" -> (value as? Float)?.takeIf { it.isFinite() && it in 0.25f..4f }
+        key == "equalizer_balance" -> (value as? Float)?.takeIf { it.isFinite() && it in -1f..1f }
+        key == "translation_language" -> (value as? String)?.takeIf {
+            it.length <= 64 && it.all { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' || ch == ' ' }
+        }
+        key == "equalizer_bands" -> (value as? String)?.takeIf { raw ->
+            raw.length <= 256 && raw.split(',').let { parts ->
+                parts.size == EqLayout.MANUAL_COUNT && parts.all { part ->
+                    part.toFloatOrNull()?.let { it.isFinite() && it in -EqLayout.MANUAL_RANGE_DB..EqLayout.MANUAL_RANGE_DB } == true
+                }
+            }
+        }
+        key == "podium_glass_v1" -> (value as? String)?.takeIf { it.length in 1..4096 }?.let { raw ->
+            runCatching { glassJson.decodeFromString(GlassPreferences.serializer(), raw).bounded().encode() }.getOrNull()
+        }
+        else -> null
+    }
+
+    fun snapshot(values: Map<String, Any?>): Map<String, Backup.PrefValue> =
+        values.mapNotNull { (key, value) ->
+            Backup.PrefValue.of(clean(key, value))?.let { key to it }
+        }.toMap()
+
+    // Old or partial backups may not have new customization keys. Restore
+    // only the valid keys actually present; never erase missing preferences.
+    fun restore(values: Map<String, Backup.PrefValue>): Map<String, Any?> =
+        values.mapNotNull { (key, value) -> clean(key, value.decoded())?.let { key to it } }.toMap()
+}
+
+object ReplaySync {""")
+s = change(s, "AppSettings.exportPrefs().mapNotNull { (k, v) -> Backup.PrefValue.of(v)?.let { k to it } }.toMap()",
+           "CloudPreferences.snapshot(AppSettings.exportPrefs())")
 s = change(s, "AppSettings.importPrefs(manifest.settings.mapValues { it.value.decoded() })",
-           """val incoming = manifest.settings.filterKeys { it in syncedKeys }.mapValues { it.value.decoded() }
-        AppSettings.importPrefs((AppSettings.exportPrefs() - syncedKeys) + incoming)""")
+           "AppSettings.mergeCloudPrefs(CloudPreferences.restore(manifest.settings))")
 s = change(s, "gunzip(CloudApi.download(token, file.id)).decodeToString())", """gunzip(CloudApi.download(token, file.id)).decodeToString()).also { manifest ->
             check(manifest.schema == DeviceManifest.SCHEMA && manifest.deviceId == file.properties[DEVICE_ID])
             check(manifest.months.keys.all { it.matches(Regex("[0-9]{4}-(0[1-9]|1[0-2])")) })
@@ -166,6 +282,98 @@ s = change(s, "GZIPInputStream(bytes.inputStream()).use { it.readBytes() }", """
     }""")
 assert "DriveApi" not in s and "existingId =" not in s
 path.write_text(s.replace("Google Drive","PodiumAir Cloud"))
+
+# Replace only valid incoming preferences; unlike the local full-file import,
+# restoring a partial cloud backup must not clear anything it did not contain.
+settings_path = app / "data/settings/AppSettings.kt"
+settings_text = change(settings_path.read_text(), "    /**\n     * Replaces the preference file with [values] and re-reads it.", """    /** Apply only the validated settings present in a cloud backup. */\n    internal fun mergeCloudPrefs(values: Map<String, Any?>) {
+        if (!this::prefs.isInitialized) return
+        prefs.edit().apply {
+            values.filterKeys { it !in SECRETS && it !in DEVICE_LOCAL }.forEach { (key, value) ->
+                when (value) {
+                    is Boolean -> putBoolean(key, value)
+                    is Int -> putInt(key, value)
+                    is Long -> putLong(key, value)
+                    is Float -> putFloat(key, value)
+                    is String -> putString(key, value)
+                    else -> Unit
+                }
+            }
+        }.apply()
+        reload()
+    }
+
+    /**\n     * Replaces the preference file with [values] and re-reads it.""")
+settings_path.write_text(settings_text)
+
+# Unit tests target the actual Kotlin snapshot/restore policy in the patched app.
+cloud_test = project / "app/src/test/java/com/music/bitchord/data/backup/CloudPreferencesTest.kt"
+cloud_test.parent.mkdir(parents=True, exist_ok=True)
+cloud_test.write_text("""package com.music.bitchord.data.backup
+
+import com.music.bitchord.data.settings.DockLayout
+import com.music.bitchord.data.settings.GlassOptics
+import com.music.bitchord.data.settings.GlassPreferences
+import com.music.bitchord.data.stats.Backup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudPreferencesTest {
+    @Test fun userCustomizationsRoundTripWithoutPrivateData() {
+        val customGlass = GlassPreferences(
+            layout = DockLayout.Compact, top = true, accent = 0x104050,
+            bar = GlassOptics(tint = 73, radius = 25), slideMs = 510,
+        ).encode()
+        val expected = mapOf(
+            "podium_glass_v1" to customGlass,
+            "theme_mode" to "LIGHT",
+            "audio_quality_wifi" to "HIGH",
+            "crossfade_seconds" to 7,
+            "smart_fade_enabled" to true,
+            "automix_art_transition" to true,
+            "equalizer_enabled" to true,
+            "equalizer_balance" to -0.5f,
+            "equalizer_bands" to "1.0,2.0,3.0,0.0,-1.0,-2.0,-3.0",
+            "hide_home_videos" to true,
+            "lyrics_offset_ms" to 450,
+            "translation_language" to "hi",
+        )
+        val privateValues = mapOf(
+            "lastfm_session_key" to "fake-secret",
+            "spotify_spdc_token" to "fake-secret",
+            "webdav_url" to "https://internal.example",
+            "local_music_folder_uri" to "content://fake",
+            "onboarding_complete" to true,
+            "downloaded_tracks" to "fake-file-list",
+            "usb_allow_fixed_volume" to true,
+            "signature_api_url" to "https://internal.example",
+            "wifi_only_downloads" to false,
+        )
+        val snapshot = CloudPreferences.snapshot(expected + privateValues)
+        assertEquals(expected.keys, snapshot.keys)
+        assertEquals(expected, CloudPreferences.restore(snapshot))
+    }
+
+    @Test fun legacyBackupRestoresOnlyPresentKeys() {
+        val saved = mapOf("theme_mode" to requireNotNull(Backup.PrefValue.of("DARK")))
+        assertEquals(mapOf("theme_mode" to "DARK"), CloudPreferences.restore(saved))
+        assertTrue(CloudPreferences.restore(emptyMap()).isEmpty())
+    }
+
+    @Test fun invalidTypesRangesGlassAndUnreviewedKeysAreIgnored() {
+        val malformed = mapOf(
+            "autoplay" to "true", "theme_mode" to "UNKNOWN",
+            "crossfade_seconds" to -42, "playback_speed" to Float.NaN,
+            "podium_glass_v1" to "not-json", "equalizer_balance" to 8f,
+            "equalizer_bands" to "1,NaN,2,3,4,5,6",
+            "signature_api_url" to "https://internal.example",
+            "lyrics_blur" to false,
+        ).mapValues { requireNotNull(Backup.PrefValue.of(it.value)) }
+        assertEquals(mapOf("lyrics_blur" to false), CloudPreferences.restore(malformed))
+    }
+}
+""")
 
 path = app / "data/stats/BucketMath.kt"
 s = change(path.read_text(), "        val albums = LinkedHashMap", """        val playlists = LinkedHashMap<String, NameEntry>()
@@ -223,6 +431,19 @@ s = change(s,"        Spacer(Modifier.height(32.dp))","""        SettingsGroup {
         }
         Spacer(Modifier.height(32.dp))""")
 s = s.replace("Google Drive backup", "PodiumAir Cloud")
+s = s.replace("title = account,\n", "title = settings.accountName ?: account,\n")
+s = s.replace("subtitle = account.takeIf { settings.accountName != null },", "subtitle = if (account.startsWith(\"google:\")) null else account.takeIf { settings.accountName != null },")
+s = change(s, "            SettingsRow(icon = SfIcons.Warning, title = \"Delete PodiumAir account\",", """            if (settings.account?.startsWith("google:") == false && !settings.needsSignIn) {
+                val linkStatus by com.music.bitchord.data.backup.CloudGoogle.status.collectAsStateWithLifecycle()
+                SettingsRow(icon = SfIcons.Person, title = "Link Google account",
+                    subtitle = "Keep your existing listening history and backups",
+                    enabled = !running && !linkStatus.busy, onClick = { scope.launch {
+                        com.music.bitchord.data.backup.CloudGoogle.start(context, link = true)
+                    } })
+                linkStatus.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                RowDivider()
+            }
+            SettingsRow(icon = SfIcons.Warning, title = "Delete PodiumAir account",""")
 assert not any(t in s for t in ("DriveAuth","connectError","Google Drive","!available"))
 path.write_text(s)
 
@@ -232,10 +453,10 @@ strings = {
     "backup_title": "PodiumAir Cloud",
     "backup_unavailable": "PodiumAir Cloud is unavailable.",
     "account_header": "PodiumAir account",
-    "connect": "Create an account or sign in",
-    "connect_subtitle": "Sync listening history across your devices",
+    "connect": "Sign in with Google",
+    "connect_subtitle": "Back up listening history and custom settings",
     "sign_in_again_subtitle": "Sign in again to resume PodiumAir Cloud.",
-    "backup_footer": "Signing in backs up listening history, device name and selected playback and appearance settings to Supabase. Music files and sign-ins stay on this phone. You can remove backups or delete your account here.",
+    "backup_footer": "Signing in backs up listening history, device name and customized playback, appearance, Liquid Glass, equalizer and lyrics settings to Supabase. Music files and sign-ins stay on this phone. You can remove backups or delete your account here.",
     "restore_connect_first": "Sign in to PodiumAir first",
     "disconnect_confirm_title": "Sign out of PodiumAir Cloud?",
     "choose_device_subtitle": "Back up as a new device or restore from PodiumAir Cloud",
@@ -243,9 +464,9 @@ strings = {
     "delete_mine_body": "This deletes the cloud backup and turns off automatic sync. Local listening stays here. Sync now creates a new backup.",
     "restore_as_subtitle": "Pick a device in PodiumAir Cloud",
     "disconnect_confirm_body": "Sync stops. Backups stay in PodiumAir Cloud. Listening from other devices is removed from this phone until you sync again.",
-    "backup_row_subtitle": "Back up your listening history and selected settings",
-    "restore_as_footer": "This phone takes over the selected backup, including its listening history and selected settings.",
-    "restore_confirm_body": "This phone becomes %1$s. Its listening history and selected settings are restored. It will sync as %1$s. Sign-ins stay local.",
+    "backup_row_subtitle": "Back up your listening history and customized settings",
+    "restore_as_footer": "This phone takes over the selected backup, including its listening history and customized settings.",
+    "restore_confirm_body": "This phone becomes %1$s. Its listening history and customized settings are restored. It will sync as %1$s. Sign-ins stay local.",
 }
 for path in (src / "res").glob("values*/strings.xml"):
     default = path.parent.name == "values"
