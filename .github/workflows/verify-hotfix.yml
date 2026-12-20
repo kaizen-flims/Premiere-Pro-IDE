@@ -126,6 +126,10 @@ jobs:
       - name: Verify candidate overlay contract
         run: python3 tools/test_podium_hotfix.py android
 
+      - name: Test Cloud preference backup, privacy and legacy restoration
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace :app:testProdDebugUnitTest --tests 'com.music.bitchord.data.backup.CloudPreferencesTest'
+
       - name: Compile and assemble candidate debug Android APK (no release signing)
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdDebug
