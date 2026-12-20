@@ -1,0 +1,138 @@
+name: Verify Android 2.1.1 candidate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/**'
+      - 'cloud/**'
+      - 'supabase/**'
+      - '.github/workflows/verify-hotfix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout candidate overlays
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned BitChord Android source
+        uses: actions/checkout@v4
+        with:
+          repository: kushagrasinghx/BitChord
+          ref: v1.10.1
+          path: upstream
+
+      - name: Verify upstream listening stats and Replay data foundation
+        run: |
+          for file in \
+            app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveApi.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveAuth.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveBackup.kt \
+            app/src/main/java/com/music/bitchord/data/backup/ReplaySync.kt \
+            app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearHost.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearModel.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearShareSheet.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt \
+            sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ReplayYearButton.kt; do
+            test -s "upstream/$file" || { echo "::error::Replay Year source missing: $file"; exit 1; }
+          done
+          grep -q "replay_year_open" upstream/app/src/main/res/values/strings.xml
+          grep -q "ReplayYearHost" upstream/app/src/main/java/com/music/bitchord/MainActivity.kt
+          grep -q "ReplayYearButton" upstream/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
+          echo "Podium listening-history and Replay data foundation verified."
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android build components
+        run: |
+          # API 37 is published by Google's SDK repository as android-37.0.
+          sdkmanager --install "platforms;android-37.0" "cmake;3.22.1" "ndk;27.2.12479018"
+          test -d "$ANDROID_HOME/platforms/android-37.0" || { echo "::error::Android SDK Platform 37.0 was not installed."; exit 1; }
+          test -d "$ANDROID_HOME/cmake/3.22.1" || { echo "::error::CMake 3.22.1 was not installed."; exit 1; }
+          test -d "$ANDROID_HOME/ndk/27.2.12479018" || { echo "::error::NDK 27.2.12479018 was not installed."; exit 1; }
+
+      - name: Prepare Android-only source tree
+        run: |
+          mkdir -p android
+          cp -a upstream/app android/
+          cp -a upstream/shared android/
+          cp -a upstream/sharedUi android/
+          cp -a upstream/gradle android/
+          cp upstream/build.gradle.kts upstream/gradle.properties upstream/gradlew android/
+          mkdir -p android/wearos android/native
+          cp -a upstream/wearos/protocol android/wearos/
+          # The phone's CMake targets compile these shared native sources.
+          # Exclude native/ffmpeg: the Android app consumes its packaged JNI libs.
+          cp -a upstream/native/analyzer android/native/
+          cp -a upstream/native/loopmix android/native/
+          cp -a upstream/native/third_party android/native/
+          cp upstream/LICENSE android/LICENSE
+          test -f android/native/analyzer/audio_analysis.cpp
+          test -f android/native/loopmix/loop_mix_renderer.cpp
+          test -f android/native/third_party/signalsmith-stretch/signalsmith-stretch.h
+          chmod +x android/gradlew
+
+      - name: Validate branding patch scripts
+        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py tools/patch_podium_cloud.py tools/patch_podium_google_onboarding.py tools/patch_podium_playback_startup.py tools/patch_podium_glass.py
+
+      - name: Install image processing dependency
+        run: python3 -m pip install --disable-pip-version-check Pillow
+
+      - name: Apply Podium Air identity
+        run: python3 tools/rebrand_android.py android branding
+
+      - name: Apply app branding and local backup compatibility
+        run: python3 tools/patch_podium_air_identity.py android
+
+      - name: Retire seasonal Encore ’26; keep history schema
+        run: python3 tools/patch_podium_encore26.py android
+
+      - name: Install PodiumAir Cloud accounts and sync
+        run: python3 tools/patch_podium_cloud.py android
+
+      - name: Insert Google Cloud onboarding and browser callback
+        run: python3 tools/patch_podium_google_onboarding.py android
+
+      - name: Prioritize initial music playback
+        run: python3 tools/patch_podium_playback_startup.py android
+
+      - name: Install native glass and motion
+        run: python3 tools/patch_podium_glass.py android
+
+      - name: Verify Podium Air SVG branding assets
+        run: |
+          test -s "branding/PodiumAir white.svg"
+          test -s "branding/PodiumAir black.svg"
+          grep -q '<svg' "branding/PodiumAir white.svg"
+          grep -q '<svg' "branding/PodiumAir black.svg"
+
+      - name: Verify candidate overlay contract
+        run: python3 tools/test_podium_hotfix.py android
+
+      - name: Compile and assemble candidate debug Android APK (no release signing)
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace :app:assembleProdDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Podium-Air-2.1.1-candidate-debug
+          path: android/app/build/outputs/apk/prod/debug/*universal*.apk
+          if-no-files-found: error
+          retention-days: 7

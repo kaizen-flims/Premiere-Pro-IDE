@@ -20,6 +20,23 @@ Deno.serve(async (req) => {
   if (!length || length > 1024) return reply(400);
   try {
     const {username, password, action} = await req.json();
+    if (action === "delete-google") {
+      // Never trust an ID supplied by the client: validate the user's access
+      // token with Auth and derive the deletion target from the verified user.
+      const authorization = req.headers.get("authorization");
+      if (!authorization?.startsWith("Bearer ")) return reply(401);
+      const verified = await fetch(base + "/auth/v1/user", {
+        headers: {apikey: client, Authorization: authorization},
+      });
+      if (!verified.ok) return reply(401);
+      const user = await verified.json();
+      if (!user?.id || !Array.isArray(user.identities)
+          || !user.identities.some((identity: {provider?: string}) => identity.provider === "google")) return reply(401);
+      const deleted = await fetch(base + "/auth/v1/admin/users/" + encodeURIComponent(user.id), {
+        method: "DELETE", headers: {apikey: admin, Authorization: "Bearer " + admin},
+      });
+      return reply(deleted.ok ? 200 : 503);
+    }
     if (typeof username !== "string" || !/^[a-z0-9_]{3,24}$/.test(username)
         || typeof password !== "string" || password.length < 10
         || new TextEncoder().encode(password).length > 72) return reply(400);

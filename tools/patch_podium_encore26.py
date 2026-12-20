@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Install the Android-only Encore experience on the branded BitChord v1.10.1 tree."""
-import shutil
+"""Retire the seasonal Encore UI while retaining its listening-history schema."""
 import sys
 from pathlib import Path
 
-root = Path(__file__).resolve().parents[1]
 project = Path(sys.argv[1]).resolve()
 app = project / "app/src/main/java/com/music/bitchord"
 shared = project / "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens"
@@ -75,18 +73,13 @@ data = change(data, "ReplayYearData(year, summary, dayMs, monthTops, busiestDayS
               "ReplayYearData(year, summary, dayMs, monthTops, busiestDaySong, monthSummaries)")
 stats.write_text(data)
 
-# A composable slot keeps Android graphics, history and player dependencies
-# out of sharedUi. The ordinary Library Replay and its share sheet stay intact.
+# Retire both the branded seasonal experience and upstream year-story entry.
+# The ordinary Library Replay and cloud history remain intact.
 home = shared / "HomeScreen.kt"
-data = section(home.read_text(), "    /** The Replay year story's button", "    replayYear: ReplayYearBadge? = null,",
-               "    /** Optional Android annual listening card. */\n")
-data = change(data, "    replayYear: ReplayYearBadge? = null,\n    modifier: Modifier = Modifier,\n) {\n    val style = MaterialTheme.typography.displayLarge",
-              "    modifier: Modifier = Modifier,\n) {\n    val style = MaterialTheme.typography.displayLarge")
-data = change(data, "    replayYear: ReplayYearBadge? = null,", "    encoreCard: (@Composable () -> Unit)? = null,")
-data = change(data, "                item { HomeTitle(title, replayYear) }\n            }",
-              """                item { HomeTitle(title) }
-            }
-            if (encoreCard != null) item(key = "encore-home") { encoreCard() }""")
+data = section(home.read_text(), "    /** The Replay year story's button", "    replayYear: ReplayYearBadge? = null,", "")
+data = change(data, "    replayYear: ReplayYearBadge? = null,\n    modifier: Modifier = Modifier,", "    modifier: Modifier = Modifier,")
+data = change(data, "    replayYear: ReplayYearBadge? = null,\n", "")
+data = change(data, "                item { HomeTitle(title, replayYear) }", "                item { HomeTitle(title) }")
 data = section(data, "        // The wordmark, and the year story", "        Row(", "")
 data = section(data, "            if (replayYear != null) {", "        }\n        // \"Listen now\"", "")
 home.write_text(data)
@@ -94,23 +87,13 @@ home.write_text(data)
 
 main = app / "MainActivity.kt"
 data = section(main.read_text(), "    // The Replay year story, opened from its button", "    var showSpotifyCanvasAuth", "")
-data = section(data, "    // The year the Home button offers.", "    val replayCards = remember", """    val encore = com.music.bitchord.ui.replay.year.rememberEncore(selectedTab == TAB_HOME)
-""")
-data = change(data, "replayYear = replayYearBadge,", "encoreCard = encore.card,")
-data = section(data, "        // ---- Replay year story ----", "        // ---- Track menu ----", """        com.music.bitchord.ui.replay.year.EncoreHost(
-            encore,
-            pauseMusic = { controller?.pause() },
-            play = { songs, index ->
-                playFrom(songs, index, QueueSource("Encore", PlaybackSourceType.REPLAY))
-            },
-        )
-
-""")
+data = section(data, "    // The year the Home button offers.", "    val replayCards = remember", "")
+data = change(data, "                                replayYear = replayYearBadge,\n", "")
+data = section(data, "        // ---- Replay year story ----", "        // ---- Track menu ----", "")
 main.write_text(data)
 
-# Keep upstream's native audio decks and best-part helpers. No old UI remains.
 for part in ("Host", "Slides", "Stories", "ShareSheet"):
     (year / f"ReplayYear{part}.kt").unlink()
-for name in ("EncoreState", "EncoreHome", "EncoreDashboard", "EncoreReel", "EncoreRenderer", "EncoreExport"):
-    shutil.copyfile(root / f"encore26/{name}.kt", year / f"{name}.kt")
-print("Encore installed with local year, month and attributed playlist summaries.")
+assert not any(t in main.read_text() for t in ("ReplayYearHost", "replayYearBadge", "yearStoryOpen", "EncoreHost"))
+assert "ReplayYearBadge" not in home.read_text()
+print("Encore retired; listening history, playlists and cloud sync schema retained.")

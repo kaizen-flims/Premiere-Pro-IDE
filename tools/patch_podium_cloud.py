@@ -29,6 +29,7 @@ for name in ["Api", "Auth"]:
     (backup / f"Drive{name}.kt").unlink()
     shutil.copyfile(root / f"Cloud{name}.kt", backup / f"Cloud{name}.kt")
 shutil.copyfile(root / "CloudAccount.kt", screens / "CloudAccount.kt")
+shutil.copyfile(root / "CloudGoogle.kt", backup / "CloudGoogle.kt")
 gradle = project / "app/build.gradle.kts"
 gradle.write_text(section(gradle.read_text(), "    // ---- Google Drive backup:", "    // Opens the watch app", ""))
 
@@ -56,6 +57,34 @@ s = section(s, "    // ---- Account", "    // ---- Devices", """    // Account t
             _settings.value.needsDevice && found.isEmpty()
         }
         if (first) chooseNewDevice(app)
+    }
+
+    // A linked identity must resolve to the same Auth UUID. Preserve device
+    // identity and RLS ownership; no backup rows need to be copied or renamed.
+    suspend fun completeGoogle(context: Context, previous: String?, expected: String?,
+                               code: String, verifier: String) {
+        val app = context.applicationContext
+        val (connectedAccount, first) = running.withLock {
+            check(_settings.value.account == previous) { "Account changed during sign-in." }
+            val session = CloudAuth.exchangeGoogle(app,code,verifier,expected)
+            save { it.copy(account = session.account, accountName = session.displayName,
+                needsSignIn = false, lastError = null) }
+            session.account to _settings.value.needsDevice
+        }
+        // Cloud/device discovery should not block the onboarding transition.
+        scope.launch {
+            refreshDevices(app)
+            val found = _devices.value
+            if (first && _settings.value.account == connectedAccount && found is Devices.Loaded && found.list.isEmpty()) chooseNewDevice(app)
+        }
+    }
+
+    suspend fun deleteGoogleAccount(context: Context) {
+        running.withLock {
+            val account = requireNotNull(_settings.value.account)
+            CloudAuth.removeGoogle(context,account)
+            leave(context.applicationContext)
+        }
     }
 
     private suspend fun leave(context: Context): String? = withContext(Dispatchers.IO + NonCancellable) {
@@ -223,6 +252,19 @@ s = change(s,"        Spacer(Modifier.height(32.dp))","""        SettingsGroup {
         }
         Spacer(Modifier.height(32.dp))""")
 s = s.replace("Google Drive backup", "PodiumAir Cloud")
+s = s.replace("title = account,\n", "title = settings.accountName ?: account,\n")
+s = s.replace("subtitle = account.takeIf { settings.accountName != null },", "subtitle = if (account.startsWith(\"google:\")) null else account.takeIf { settings.accountName != null },")
+s = change(s, "            SettingsRow(icon = SfIcons.Warning, title = \"Delete PodiumAir account\",", """            if (settings.account?.startsWith("google:") == false && !settings.needsSignIn) {
+                val linkStatus by com.music.bitchord.data.backup.CloudGoogle.status.collectAsStateWithLifecycle()
+                SettingsRow(icon = SfIcons.Person, title = "Link Google account",
+                    subtitle = "Keep your existing listening history and backups",
+                    enabled = !running && !linkStatus.busy, onClick = { scope.launch {
+                        com.music.bitchord.data.backup.CloudGoogle.start(context, link = true)
+                    } })
+                linkStatus.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                RowDivider()
+            }
+            SettingsRow(icon = SfIcons.Warning, title = "Delete PodiumAir account",""")
 assert not any(t in s for t in ("DriveAuth","connectError","Google Drive","!available"))
 path.write_text(s)
 
@@ -232,7 +274,7 @@ strings = {
     "backup_title": "PodiumAir Cloud",
     "backup_unavailable": "PodiumAir Cloud is unavailable.",
     "account_header": "PodiumAir account",
-    "connect": "Create an account or sign in",
+    "connect": "Sign in with Google",
     "connect_subtitle": "Sync listening history across your devices",
     "sign_in_again_subtitle": "Sign in again to resume PodiumAir Cloud.",
     "backup_footer": "Signing in backs up listening history, device name and selected playback and appearance settings to Supabase. Music files and sign-ins stay on this phone. You can remove backups or delete your account here.",

@@ -25,7 +25,8 @@ internal object CloudAuth {
     private var user: String? = null
     private var expires = 0L
 
-    private fun storage(ctx: Context) = AtomicFile(File(ctx.noBackupFilesDir, ALIAS))
+    private fun storage(ctx: Context, account: String) = AtomicFile(File(ctx.noBackupFilesDir,
+        if (isGoogle(account)) ALIAS + "_google" else ALIAS))
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return store.getKey(ALIAS, null) as? SecretKey ?:
@@ -39,7 +40,7 @@ internal object CloudAuth {
 
     private fun read(ctx: Context, username: String): String {
         try {
-            val bytes = storage(ctx).readFully()
+            val bytes = storage(ctx,username).readFully()
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes,0,12))
             cipher.updateAAD(username.toByteArray())
@@ -51,7 +52,12 @@ internal object CloudAuth {
 
     private fun session(ctx: Context, username: String, response: String): String {
         val data = Json.parseToJsonElement(response).jsonObject
-        check(data.getValue("user").jsonObject.getValue("email").jsonPrimitive.content == "$username@login.podiumair.invalid")
+        val identity = data.getValue("user").jsonObject
+        if (isGoogle(username)) {
+            check(identity.getValue("id").jsonPrimitive.content == username.removePrefix("google:"))
+        } else {
+            check(identity.getValue("email").jsonPrimitive.content == "$username@login.podiumair.invalid")
+        }
         val token = data.getValue("access_token").jsonPrimitive.content
         val refresh = data.getValue("refresh_token").jsonPrimitive.content
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -59,7 +65,7 @@ internal object CloudAuth {
         cipher.updateAAD(username.toByteArray())
         check(cipher.iv.size == 12)
         val bytes = cipher.iv + cipher.doFinal(refresh.toByteArray())
-        val file = storage(ctx)
+        val file = storage(ctx,username)
         val writer = file.startWrite()
         try {
             writer.write(bytes)
@@ -116,6 +122,42 @@ internal object CloudAuth {
             }
         }
 
+    internal fun isGoogle(account: String?) = account?.startsWith("google:") == true
+
+    data class GoogleSession(val account: String, val displayName: String, val token: String)
+
+    suspend fun exchangeGoogle(ctx: Context, code: String, verifier: String, expectedId: String?): GoogleSession =
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                val response = CloudApi.request(TOKEN + "pkce", body = buildJsonObject {
+                    put("auth_code", code)
+                    put("code_verifier", verifier)
+                })
+                val data = Json.parseToJsonElement(response).jsonObject.getValue("user").jsonObject
+                val id = data.getValue("id").jsonPrimitive.content
+                require(runCatching { java.util.UUID.fromString(id).toString() == id }.getOrDefault(false))
+                check(expectedId == null || expectedId == id) { "That Google account is not linked to this PodiumAir account." }
+                val google = data["identities"]?.jsonArray?.firstOrNull {
+                    it.jsonObject["provider"]?.jsonPrimitive?.content == "google"
+                }?.jsonObject ?: error("Google identity was not verified.")
+                val identityData = google["identity_data"]?.jsonObject
+                val displayName = identityData?.get("email")?.jsonPrimitive?.contentOrNull
+                    ?: data["email"]?.jsonPrimitive?.contentOrNull ?: "Google account"
+                val key = "google:$id"
+                GoogleSession(key, displayName, session(ctx,key,response))
+            }
+        }
+
+    suspend fun userId(ctx: Context, account: String): String {
+        val response = CloudApi.request("/auth/v1/user", token(ctx,account))
+        return Json.parseToJsonElement(response).jsonObject.getValue("id").jsonPrimitive.content
+    }
+
+    suspend fun removeGoogle(ctx: Context, account: String) {
+        require(isGoogle(account))
+        CloudApi.request(ACCOUNT, token(ctx,account), buildJsonObject { put("action", "delete-google") })
+    }
+
     suspend fun remove(username: String, password: String) = account(username,password,"delete")
 
     suspend fun forget(ctx: Context): String? = withContext(Dispatchers.IO) {
@@ -124,7 +166,8 @@ internal object CloudAuth {
             access = null
             user = null
             expires = 0L
-            storage(ctx).delete()
+            storage(ctx, "legacy").delete()
+            storage(ctx, "google:").delete()
             previous
         }
     }

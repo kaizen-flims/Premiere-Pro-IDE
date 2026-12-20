@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /** Dedicated client. Neither music-service cookies nor playback headers belong here. */
 internal object CloudApi {
-    private const val BASE = "https://fzrwwoxmerbikopwitcf.supabase.co"
+    internal const val BASE = "https://fzrwwoxmerbikopwitcf.supabase.co"
     private const val KEY = "sb_publishable_D-KH0fDAYpEgSBF4dgLXdQ_UW0aHSeq"
     private const val TABLE = "/rest/v1/podium_sync_files"
     private const val META = "name,digest,size_bytes,modified_at"
@@ -42,7 +42,8 @@ internal object CloudApi {
                 code == 409 -> "Username unavailable. Sign in or choose another."
                 code == 413 || response.peekBody(1024).string().contains("Backup limit reached") ->
                     "Cloud storage limit reached. Remove an old device backup and try again."
-                code in 400..401 && !path.startsWith(TABLE) -> "Check your username and password."
+                code in 400..401 && path.contains("grant_type=password") -> "Check your username and password."
+                code in 400..401 && !path.startsWith(TABLE) -> "Cloud sign-in could not be completed. Try again."
                 else -> "PodiumAir Cloud is unavailable ($code). Try again later."
             }
             if (code >= 500) throw IOException(message)
