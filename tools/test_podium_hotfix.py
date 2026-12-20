@@ -18,7 +18,17 @@ assert "CloudGoogle.start(context)" in onboarding and "onSkip = proceedToMusic" 
 assert main.count("CloudGoogle.receive(") == 2
 ns = "{http://schemas.android.com/apk/res/android}"
 manifest = ET.parse(src / "AndroidManifest.xml")
-assert any(e.attrib.get(ns+"scheme") == "com.podium.air" and e.attrib.get(ns+"host") == "cloud-auth" for e in manifest.iter("data"))
+main_activity = next(e for e in manifest.iter("activity") if e.attrib.get(ns+"name") == ".MainActivity")
+assert main_activity.attrib.get(ns+"theme") == "@style/Theme.PodiumAir"
+assert main_activity.attrib.get(ns+"exported") == "true"
+filters = [f for f in main_activity.findall("intent-filter") if any(
+    e.attrib.get(ns+"scheme") == "com.podium.air" and
+    e.attrib.get(ns+"host") == "cloud-auth" and
+    e.attrib.get(ns+"path") == "/callback" for e in f.findall("data"))]
+assert len(filters) == 1
+assert {e.attrib.get(ns+"name") for e in filters[0].findall("category")} == {
+    "android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"}
+assert {e.attrib.get(ns+"name") for e in filters[0].findall("action")} == {"android.intent.action.VIEW"}
 auth = (app / "data/backup/CloudAuth.kt").read_text()
 assert 'TOKEN + "pkce"' in auth and 'expectedId == null || expectedId == id' in auth
 assert 'identity.getValue("id")' in auth
