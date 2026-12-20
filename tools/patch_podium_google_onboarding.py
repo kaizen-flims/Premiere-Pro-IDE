@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Insert the Cloud account step into the existing native onboarding flow."""
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -128,19 +129,20 @@ s = change(s, "        setIntent(intent)\n        PlayerDeepLink.consume(intent)
 main.write_text(s)
 manifest = root / "AndroidManifest.xml"
 s = manifest.read_text()
-s = change(s, '''            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.BitChord">
-            <intent-filter>''', '''            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.BitChord">
-            <intent-filter>
+# Target the MainActivity element rather than its theme. Branding has already
+# renamed Theme.BitChord to Theme.PodiumAir when the production workflow runs.
+pattern = re.compile(r'(<activity\s+android:name="\.MainActivity"[^>]*>)(\s*<intent-filter>)')
+callback = """\n            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.podium.air" android:host="cloud-auth" android:path="/callback" />
-            </intent-filter>
-            <intent-filter>''')
+            </intent-filter>"""
+if 'android:host="cloud-auth"' in s:
+    raise SystemExit("Cloud callback already installed")
+s, count = pattern.subn(lambda m: m.group(1) + callback + m.group(2), s)
+if count != 1:
+    raise SystemExit(f"Expected one MainActivity with intent-filter; found {count}")
 ET.fromstring(s)
 manifest.write_text(s)
 print("Google-backed PodiumAir account step installed before the YouTube Music step.")
