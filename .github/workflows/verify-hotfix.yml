@@ -136,3 +136,14 @@ jobs:
           path: android/app/build/outputs/apk/prod/debug/*universal*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Assemble isolated release-like performance test APK
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDevBenchmark
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Podium-Air-2.1.1-side-by-side-test
+          path: android/app/build/outputs/apk/dev/benchmark/*universal*.apk
+          if-no-files-found: error
+          retention-days: 7
