@@ -1,0 +1,35 @@
+package com.music.bitchord.data.backup
+
+import kotlinx.serialization.json.*
+
+internal data class LivePolicy(
+    val prefetchTracks: Int = 2,
+    val automaticQualitySearch: Boolean = true,
+    val liquidGlassAllowed: Boolean = true,
+    val announcement: String = "",
+) {
+    companion object {
+        const val CACHE_MS = 24 * 60 * 60 * 1000L
+
+        fun decode(body: String): LivePolicy {
+            require(body.length <= 8192)
+            val row = Json.parseToJsonElement(body).jsonArray.single().jsonObject
+            fun value(key: String) = row.getValue(key).jsonPrimitive.also { require(!it.isString) }
+            require(value("id").int == 1)
+            val count = value("prefetch_tracks").int
+            require(count in 0..2)
+            val notice = row.getValue("announcement").jsonPrimitive
+            require(notice.isString)
+            val message = notice.content
+            require(message.codePointCount(0, message.length) <= 320 && message.none { it.isISOControl() })
+            return LivePolicy(count, value("automatic_quality_search").boolean,
+                value("liquid_glass_allowed").boolean, message.trim())
+        }
+
+        fun cached(body: String?, saved: Long, now: Long): LivePolicy {
+            if (body == null || saved <= 0 || now < saved || now - saved >= CACHE_MS) return LivePolicy()
+            // Never present an old bulletin on an offline launch.
+            return runCatching { decode(body).copy(announcement = "") }.getOrDefault(LivePolicy())
+        }
+    }
+}
