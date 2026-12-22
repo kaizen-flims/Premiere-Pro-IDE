@@ -1,8 +1,9 @@
 name: Verify Podium Air live controls
 
 on:
-  push:
-    branches: [feature/podium-live-controls]
+  pull_request:
+    branches: [main]
+    paths: ['cloud/live/**', 'tools/podium_live.py', 'tests/*Live*', 'tests/check_live_endpoint.py', '.github/workflows/verify-live.yml']
   workflow_dispatch:
 
 permissions:
