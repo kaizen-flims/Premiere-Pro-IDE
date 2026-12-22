@@ -3,7 +3,7 @@ name: Verify Podium Air live controls
 on:
   pull_request:
     branches: [main]
-    paths: ['cloud/live/**', 'tools/podium_live.py', 'tests/*Live*', 'tests/check_live_endpoint.py', '.github/workflows/verify-live.yml']
+    paths: ['cloud/live/**', 'encore26/**', 'tools/patch_podium_encore26.py', 'tools/podium_live.py', 'tests/*Live*', 'tests/check_live_endpoint.py', '.github/workflows/verify-live.yml']
   workflow_dispatch:
 
 permissions:
@@ -106,6 +106,12 @@ jobs:
       - name: Install native glass and motion
         run: python3 tools/patch_podium_glass.py android
 
+      - name: Isolate the Encore cloud preview from existing apps
+        run: |
+          sed -i 's/applicationId = "com.dev.podium.air"/applicationId = "com.dev.podium.air.encore"/;s/resValue("string", "app_name", ".*")/resValue("string", "app_name", "Podium Air Encore Test")/' android/app/build.gradle.kts
+          grep -Fq 'applicationId = "com.dev.podium.air.encore"' android/app/build.gradle.kts
+          grep -Fq 'encoreCard = encore?.card' android/app/src/main/java/com/music/bitchord/MainActivity.kt
+          grep -Fq 'if (encore != null)' android/app/src/main/java/com/music/bitchord/MainActivity.kt
       - name: Install live configuration tests
         run: |
           target=android/app/src/test/java/com/music/bitchord/data/backup
@@ -119,7 +125,7 @@ jobs:
       - name: Save side-by-side test APK
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-live-controls-test
+          name: Podium-Air-Encore-Test
           path: android/app/build/outputs/apk/dev/debug/*universal*.apk
           if-no-files-found: error
           retention-days: 7

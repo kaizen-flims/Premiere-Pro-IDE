@@ -94,10 +94,12 @@ home.write_text(data)
 
 main = app / "MainActivity.kt"
 data = section(main.read_text(), "    // The Replay year story, opened from its button", "    var showSpotifyCanvasAuth", "")
-data = section(data, "    // The year the Home button offers.", "    val replayCards = remember", """    val encore = com.music.bitchord.ui.replay.year.rememberEncore(selectedTab == TAB_HOME)
+data = section(data, "    // The year the Home button offers.", "    val replayCards = remember", """    val encore = if (com.music.bitchord.data.backup.LiveConfig.current.collectAsStateWithLifecycle().value.encoreEnabled) {
+        com.music.bitchord.ui.replay.year.rememberEncore(selectedTab == TAB_HOME)
+    } else null
 """)
-data = change(data, "replayYear = replayYearBadge,", "encoreCard = encore.card,")
-data = section(data, "        // ---- Replay year story ----", "        // ---- Track menu ----", """        com.music.bitchord.ui.replay.year.EncoreHost(
+data = change(data, "replayYear = replayYearBadge,", "encoreCard = encore?.card,")
+data = section(data, "        // ---- Replay year story ----", "        // ---- Track menu ----", """        if (encore != null) com.music.bitchord.ui.replay.year.EncoreHost(
             encore,
             pauseMusic = { controller?.pause() },
             play = { songs, index ->

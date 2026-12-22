@@ -13,7 +13,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal object LiveConfig {
-    private const val PATH = "/rest/v1/podium_live_config?id=eq.1&select=id,prefetch_tracks,automatic_quality_search,liquid_glass_allowed,announcement"
+    private const val PATH = "/rest/v1/podium_live_config?id=eq.{channel}&select=id,prefetch_tracks,automatic_quality_search,liquid_glass_allowed,announcement,encore_enabled"
+    private val previewReady = CompletableDeferred<Unit>()
+    fun startPreviewFetch() { previewReady.complete(Unit) }
     private const val REFRESH_MS = 120_000L
     private val state = MutableStateFlow(LivePolicy())
     val current = state.asStateFlow()
@@ -31,18 +33,25 @@ internal object LiveConfig {
     // Activity and playback may overlap. They share one clock and one request.
     suspend fun watch(context: Context) = withContext(Dispatchers.IO) {
         val prefs = context.applicationContext.getSharedPreferences("podium_live_config", Context.MODE_PRIVATE)
+        val channel = LivePolicy.channel(context.packageName)
+        val path = PATH.replace("{channel}", channel.toString())
+        // The dedicated first-run preview waits for the tile before the first GET.
+        // Production, normal development and subsequent launches never wait.
+        if (context.packageName == LivePolicy.PREVIEW_PACKAGE && !prefs.contains("body")) {
+            previewReady.await()
+        }
         while (isActive) {
             val wait = lock.withLock {
                 val now = SystemClock.elapsedRealtime()
                 if (now < nextCheck) return@withLock nextCheck - now
                 if (!loaded) {
                     state.value = LivePolicy.cached(prefs.getString("body", null),
-                        prefs.getLong("saved", 0L), System.currentTimeMillis())
+                        prefs.getLong("saved", 0L), System.currentTimeMillis(), channel)
                     loaded = true
                 }
                 try {
-                    val raw = CloudApi.request(PATH)
-                    val policy = LivePolicy.decode(raw)
+                    val raw = CloudApi.request(path)
+                    val policy = LivePolicy.decode(raw, channel)
                     ensureActive()
                     state.value = policy
                     val saved = prefs.getLong("saved", 0L)
@@ -54,7 +63,7 @@ internal object LiveConfig {
                     throw cancel
                 } catch (_: Exception) {
                     state.value = LivePolicy.cached(prefs.getString("body", null),
-                        prefs.getLong("saved", 0L), System.currentTimeMillis())
+                        prefs.getLong("saved", 0L), System.currentTimeMillis(), channel)
                 }
                 nextCheck = SystemClock.elapsedRealtime() + REFRESH_MS
                 REFRESH_MS
