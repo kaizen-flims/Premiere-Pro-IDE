@@ -1,6 +1,7 @@
 """Apply Podium Air's data-only controls to the pinned Android source."""
 from pathlib import Path
 import shutil
+import textwrap
 
 
 def once(source, old, new):
@@ -27,6 +28,20 @@ def install(app: Path):
             com.music.bitchord.data.backup.LiveAnnouncement()
         }
         if (showUpdateDialog && onboardingComplete) {""")
+    # BitChordApp is close to the JVM's 64 KiB bytecode ceiling in debug
+    # builds. A non-inline composable gives its dialogs a separate method
+    # without adding a layout node or changing their composition order.
+    start = s.index("        // ---- Update available (once per launch")
+    end = s.index("\n    }\n}\n\n/**\n * The addon exclusions already explained", start)
+    dialogs = textwrap.indent(s[start:end], "    ")
+    s = s[:start] + "        PodiumDialogs {\n" + dialogs + "        }\n" + s[end:]
+    s += """
+
+@Composable
+private fun PodiumDialogs(content: @Composable () -> Unit) {
+    content()
+}
+"""
     activity.write_text(s)
     service = app / "playback/PlaybackService.kt"
     s = once(service.read_text(), "import kotlinx.coroutines.Job\n",

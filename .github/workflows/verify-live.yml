@@ -111,11 +111,11 @@ jobs:
           target=android/app/src/test/java/com/music/bitchord/data/backup
           mkdir -p "$target"
           cp tests/LivePolicyTest.kt "$target/"
+      - name: Check public config response
+        run: python3 tests/check_live_endpoint.py
       - name: Test policies and assemble isolated Android app
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:testDevDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest' :app:assembleDevDebug
-      - name: Check public config response
-        run: python3 tests/check_live_endpoint.py
       - name: Save side-by-side test APK
         uses: actions/upload-artifact@v4
         with:
