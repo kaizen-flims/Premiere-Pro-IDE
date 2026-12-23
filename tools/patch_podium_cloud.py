@@ -272,3 +272,7 @@ print("PodiumAir Cloud installed with Supabase Auth and private device sync.")
 from podium_live import install as install_live_config
 install_live_config(app)
 print("Podium Air live controls installed.")
+
+from podium_fast_media import install as install_fast_media
+install_fast_media(app)
+print("Installed playback-first source selection and bounded download lookups.")
