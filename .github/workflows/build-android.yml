@@ -2,6 +2,11 @@ name: Build Podium Air Android
 
 on:
   workflow_call:
+    inputs:
+      build_ref:
+        type: string
+        required: false
+        default: main
     secrets:
       PODIUM_RELEASE_KEYSTORE_BASE64:
         required: true
@@ -25,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: kaizen-flims/Premiere-Pro-IDE
-          ref: main
+          ref: ${{ inputs.build_ref }}
 
       - name: Checkout pinned BitChord Android source
         uses: actions/checkout@v4
@@ -178,11 +183,21 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Podium Air 2.1.0 with Podium Encore 26
+      - name: Verify live configuration and Android policy tests
+        run: |
+          set -euo pipefail
+          python3 tests/check_live_endpoint.py
+          target=android/app/src/test/java/com/music/bitchord/data/backup
+          mkdir -p "$target"
+          cp tests/LivePolicyTest.kt "$target/"
+          cd android
+          ./gradlew --no-daemon --stacktrace :app:testProdDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest'
+
+      - name: Build signed Podium Air 2.2.0
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
-      - name: Name universal APK
+      - name: Verify production package, version and signing certificate
         run: |
           APK="$(find android/app/build/outputs/apk/prod/release -maxdepth 1 -type f -name '*universal*.apk' | head -n 1)"
           if [ -z "$APK" ]; then
@@ -193,20 +208,20 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='22' versionName='2.1.0'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='24' versionName='2.2.0'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signing-verification.txt"
           grep -Fqi 'certificate SHA-256 digest: fecd7966b7cff88be9aeb7be70bfc10b588d43569c8bf25c447dd4ae4d1d95a2' "$RUNNER_TEMP/signing-verification.txt"
           unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-entries"
           if grep -q '^assets/glass/' "$RUNNER_TEMP/apk-entries"; then exit 1; fi
-          cp "$APK" Podium-Air-v2.1.0.apk
-          ls -lh Podium-Air-v2.1.0.apk
+          cp "$APK" Podium-Air-v2.2.0.apk
+          ls -lh Podium-Air-v2.2.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.1.0
-          path: Podium-Air-v2.1.0.apk
+          name: Podium-Air-v2.2.0
+          path: Podium-Air-v2.2.0.apk
           if-no-files-found: error
           retention-days: 14

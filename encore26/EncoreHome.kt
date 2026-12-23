@@ -28,6 +28,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.lifecycle.repeatOnLifecycle
+import com.music.bitchord.data.backup.LiveConfig
+import com.music.bitchord.data.backup.LivePolicy
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -157,6 +161,19 @@ internal fun NativeCanvas.lettering(
 
 @Composable
 internal fun EncoreHome(state: EncoreState, year: ReplayYearData) {
+    val preview = LocalContext.current.packageName == LivePolicy.PREVIEW_PACKAGE
+    var inView by remember { mutableStateOf(false) }
+    if (preview && inView && !state.opened) {
+        val ready by com.music.bitchord.data.settings.AppSettings.onboardingComplete.collectAsState()
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        if (ready) LaunchedEffect(owner) {
+            owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                // Only unlock the network request. The server determines visibility.
+                kotlinx.coroutines.delay(10_000L)
+                LiveConfig.startPreviewFetch()
+            }
+        }
+    }
     val resources = LocalContext.current.resources
     val bold = remember { resources.getFont(R.font.sf_pro_display_semibold) }
     val regular = remember { resources.getFont(R.font.sf_pro_display_regular) }
@@ -164,6 +181,7 @@ internal fun EncoreHome(state: EncoreState, year: ReplayYearData) {
     Box(Modifier.fillMaxWidth().padding(bottom = 18.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
         val card = Modifier.fillMaxWidth(.882f).aspectRatio(.75f)
             .onGloballyPositioned {
+                if (preview) inView = it.boundsInWindow().height >= it.size.height * .5f
                 val pos = it.positionInRoot()
                 state.origin = Rect(pos.x, pos.y, pos.x+it.size.width, pos.y+it.size.height)
             }

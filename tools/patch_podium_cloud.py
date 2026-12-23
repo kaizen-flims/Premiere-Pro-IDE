@@ -268,3 +268,7 @@ for path in [src / "res/xml/backup_rules.xml", src / "res/xml/data_extraction_ru
     path.write_text(s)
     ET.parse(path)
 print("PodiumAir Cloud installed with Supabase Auth and private device sync.")
+
+from podium_live import install as install_live_config
+install_live_config(app)
+print("Podium Air live controls installed.")
