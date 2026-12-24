@@ -1,0 +1,278 @@
+--- a/app/src/main/java/com/music/bitchord/ui/player/AndroidLyricsShareSheet.kt
++++ b/app/src/main/java/com/music/bitchord/ui/player/AndroidLyricsShareSheet.kt
+@@ -2,6 +2,7 @@
+ 
+ import android.content.Intent
+ import android.graphics.Bitmap
++import com.music.bitchord.ui.replay.loadBitmap
+ import androidx.annotation.StringRes
+ import androidx.compose.ui.draw.blur
+ import com.music.bitchord.data.canvas.CanvasArtwork
+@@ -40,6 +41,7 @@
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.graphics.asAndroidBitmap
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.res.vectorResource
+ import androidx.compose.ui.semantics.Role
+@@ -96,7 +98,6 @@
+     val scope = rememberCoroutineScope()
+     val haptics = rememberHaptics()
+ 
+-    var image by remember(request) { mutableStateOf<Bitmap?>(null) }
+     var failed by remember(request) { mutableStateOf(false) }
+     var saved by remember(request) { mutableStateOf(false) }
+     // The 9:16 story is what these are mostly made for, so it is where the
+@@ -105,34 +106,31 @@
+     // Remembered across shares: someone who takes the mark off wants it off.
+     val showLogo by AppSettings.lyricsCardLogo.collectAsStateWithLifecycle()
+ 
+-    // The song's animated covers, each offered as a background when it exists.
+-    // The player's own gradient is the default, and all there is until these
+-    // come back (or when neither does).
+-    // The player's own clip is in hand already, so it is offered from the
+-    // first frame; the other source fills in when its search comes back.
++    // Keep both styles selectable while each provider looks for a match.
+     var clips by remember(request) {
+         mutableStateOf(
+             CanvasRepository.cached(request.song)?.let { mapOf(it.source to it) }.orEmpty(),
+         )
+     }
+     LaunchedEffect(request) {
+-        clips = clips + runCatching { CanvasRepository.shareClipsFor(request.song) }.getOrDefault(emptyMap())
++        CanvasRepository.shareClipsFor(request.song) { found ->
++            clips = clips + (found.source to found)
++        }
+     }
+     var background by remember(request) { mutableStateOf(ShareBackground.GRADIENT) }
+-    // Video — the song, the words sweeping with it, on the gradient or a
+-    // Canvas — or Image: the still card, every line lit white. Image has no
+-    // background choice; the clip only exists in motion.
++    val timeline = remember(request) { shareTimeline(request.lines) }
+     var asVideo by remember(request) { mutableStateOf(true) }
+-    val clip = background.source?.takeIf { asVideo }?.let(clips::get)?.let { found ->
+-        // A story is 9:16: the 3:4 rendition crops to it with less thrown away.
+-        if (story) found.copy(url = found.portraitUrl ?: found.url) else found
+-    }
+-    // Synced lines carry where they are sung: the share becomes a video of
+-    // that stretch of the song, each line lighting up as the vocal reaches it.
+-    val timeline = remember(request) { shareTimeline(request.lines) }
+-    // Nothing would move in a video with no vocal to follow and no clip.
+-    val videoPossible = timeline != null || clips.isNotEmpty()
+-    val isVideo = asVideo && (clip != null || timeline != null)
++    val source = background.source
++    val available = source?.let(clips::get)
++    val videoPossible = timeline != null || available != null
++    val isVideo = asVideo && videoPossible
++    val clip = available?.takeIf { isVideo }
++    val previewClip = clip?.let { found ->
++        if (story && found.portraitUrl != null) {
++            found.copy(url = found.portraitUrl ?: found.url, fallbackUrl = found.url)
++        } else found
++    }
++    val localStyle = source?.takeIf { clip == null && it != CanvasSource.OTHER }
+     // Saving runs from the tap until the file is in the gallery: the export,
+     // then the copy. "Saved!" only once both are done.
+     var saving by remember(request) { mutableStateOf(false) }
+@@ -140,31 +138,46 @@
+     // The card laid out once and drawable at any moment of the song: the
+     // preview runs it on the song's own clock, so what is shared is what was
+     // seen. [image] is the still card, for the frame's shape and for a PNG.
+-    var painter by remember(request) { mutableStateOf<LyricsCardPainter?>(null) }
+-    LaunchedEffect(request, story, showLogo, background, asVideo) {
+-        image = null
+-        painter = null
++    // A late provider result changes both the preview alpha and the export.
++    // Keep the exact prepared background for Save and Share.
++    var image by remember(request, story, showLogo, background, isVideo, clip) {
++        mutableStateOf<Bitmap?>(null)
++    }
++    var painter by remember(request, story, showLogo, background, isVideo, clip) {
++        mutableStateOf<LyricsCardPainter?>(null)
++    }
++    var prepared by remember(request, story, showLogo, background, isVideo, clip) {
++        mutableStateOf<LyricsShareRequest?>(null)
++    }
++    LaunchedEffect(request, story, showLogo, background, isVideo, clip) {
+         failed = false
+         saved = false
+         runCatching {
+-            val paint = lyricsCardPainter(context, request, story, showLogo, transparent = clip != null)
++            val card = if (localStyle == null) request else withContext(Dispatchers.Default) {
++                val cover = request.artworkUrl?.let { loadBitmap(context, it) }
++                request.copy(backdrop = shareStyleBackdrop(localStyle, cover, request.backdrop))
++            }
++            val paint = lyricsCardPainter(context, card, story, showLogo, transparent = clip != null)
+             image = withContext(Dispatchers.Default) { paint.render(null) }
+             painter = paint
+-        }.onFailure { failed = true }
++            prepared = card
++        }.onFailure { if (it !is kotlinx.coroutines.CancellationException) failed = true }
+     }
+ 
+     // One export per look, reused by Save and Share alike.
+     var exporting by remember(request) { mutableStateOf(false) }
+     var exported by remember(request) { mutableStateOf<Pair<Any, File>?>(null) }
+     suspend fun videoFile(): File? {
+-        val look = listOf(clip, story, showLogo)
++        val card = prepared ?: return null
++        val look = listOf(background, clip, story, showLogo, card.backdrop)
+         exported?.takeIf { it.first == look && it.second.exists() }?.let { return it.second }
++        exported = null
+         exporting = true
+         return try {
+             // The export lays its own background — the clip, or the backdrop —
+             // so the card it is handed is always the bare one.
+-            val overlay = lyricsCardPainter(context, request, story, showLogo, transparent = true)
+-            exportLyricsVideo(context, request, clip, overlay, portrait = story)
++            val overlay = lyricsCardPainter(context, card, story, showLogo, transparent = true)
++            exportLyricsVideo(context, card, clip, overlay, portrait = story)
+                 ?.also { exported = look to it }
+         } finally {
+             exporting = false
+@@ -186,7 +199,11 @@
+             verticalArrangement = Arrangement.spacedBy(12.dp),
+         ) {
+             Text(
+-                text = stringResource(R.string.lyrics_share_description),
++                text = when {
++                    localStyle != null && isVideo -> stringResource(R.string.podium_share_local)
++                    localStyle != null -> stringResource(R.string.podium_share_image)
++                    else -> stringResource(R.string.lyrics_share_description)
++                },
+                 style = MaterialTheme.typography.bodyMedium,
+                 color = Color.White.copy(alpha = 0.7f),
+                 textAlign = TextAlign.Start,
+@@ -202,25 +219,23 @@
+                 onSelect = {
+                     haptics.play(Haptic.Tap)
+                     asVideo = it == 0
++                    if (!asVideo && background == ShareBackground.OTHER) background = ShareBackground.GRADIENT
+                 },
+                 disabled = if (videoPossible) emptySet() else setOf(0),
+             )
+ 
+-            if (asVideo && videoPossible) {
+-                // Apple and Spotify are always shown, greyed out when the song
+-                // has none; the other providers' clip only when there is one.
+-                val choices = ShareBackground.entries.filter {
+-                    it != ShareBackground.OTHER || CanvasSource.OTHER in clips
+-                }
+-                SegmentedControl(
+-                    options = choices.map { stringResource(it.label) },
+-                    selectedIndex = choices.indexOf(background).coerceAtLeast(0),
+-                    onSelect = { background = choices[it] },
+-                    disabled = choices.withIndex()
+-                        .filter { (_, choice) -> choice.source != null && choice.source !in clips }
+-                        .mapTo(HashSet()) { it.index },
+-                )
++            val choices = ShareBackground.entries.filter {
++                it != ShareBackground.OTHER || (asVideo && CanvasSource.OTHER in clips)
+             }
++            SegmentedControl(
++                options = choices.map { stringResource(it.label) },
++                selectedIndex = choices.indexOf(background).coerceAtLeast(0),
++                onSelect = {
++                    haptics.play(Haptic.Tap)
++                    background = choices[it]
++                },
++                disabled = emptySet(),
++            )
+ 
+             val bitmap = image
+             // The card is only as tall as its lines, so the frame follows it:
+@@ -246,12 +261,12 @@
+                         color = Color.White.copy(alpha = 0.75f),
+                     )
+                 }
+-            } else if (clip != null) {
++            } else if (previewClip != null) {
+                 // The clip live under the card, blurred and dimmed the way the
+                 // export draws it.
+                 Box(modifier = preview, contentAlignment = Alignment.Center) {
+                     CanvasArtworkPlayer(
+-                        canvas = clip,
++                        canvas = previewClip,
+                         isPlaying = true,
+                         modifier = Modifier.matchParentSize().blur(PREVIEW_BLUR),
+                     )
+@@ -485,3 +500,38 @@
+ /** One fill for the sheet's plain controls: the story button, Save and the logo row. */
+ private val PlainFill = Color.White.copy(alpha = 0.10f)
+ private const val LYRICS_FILE_PREFIX = "bitchord-lyrics"
++
++/** A soft colour wash for Apple, full bleed artwork with a shaded edge for Spotify.
++ * A small square source lets both story and card use the same centre crop as export.
++ */
++private fun shareStyleBackdrop(
++    source: CanvasSource,
++    cover: Bitmap?,
++    player: androidx.compose.ui.graphics.ImageBitmap?,
++): androidx.compose.ui.graphics.ImageBitmap {
++    val soft = source == CanvasSource.APPLE
++    val size = if (soft) 9 else 720
++    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
++    val canvas = android.graphics.Canvas(bitmap)
++    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
++    val side = size.toFloat()
++    val art = cover ?: player?.asAndroidBitmap()
++    val pixels = if (art?.config == Bitmap.Config.HARDWARE) {
++        art.copy(Bitmap.Config.ARGB_8888, false)
++    } else art
++    canvas.drawColor(if (soft) 0xff98456a.toInt() else 0xff185947.toInt())
++    if (pixels != null) {
++        val edge = minOf(pixels.width, pixels.height)
++        val x = (pixels.width - edge) / 2
++        val y = (pixels.height - edge) / 2
++        canvas.drawBitmap(pixels, android.graphics.Rect(x, y, x + edge, y + edge),
++            android.graphics.RectF(0f, 0f, side, side), paint)
++    }
++    val stops = if (soft) intArrayOf(0x55ce6686, 0x880e0a23.toInt(), 0x99413e82.toInt())
++        else intArrayOf(0x49000000, 0x99000000.toInt(), 0xd900100b.toInt())
++    paint.shader = android.graphics.LinearGradient(
++        0f, 0f, 0f, side, stops, null, android.graphics.Shader.TileMode.CLAMP,
++    )
++    canvas.drawRect(0f, 0f, side, side, paint)
++    return bitmap.asImageBitmap()
++}
+--- a/app/src/main/java/com/music/bitchord/data/canvas/CanvasRepository.kt
++++ b/app/src/main/java/com/music/bitchord/data/canvas/CanvasRepository.kt
+@@ -2,6 +2,7 @@
+ 
+ import kotlinx.coroutines.coroutineScope
+ import kotlinx.coroutines.async
++import kotlinx.coroutines.launch
+ import com.music.bitchord.data.DebugLog as Log
+ import com.music.bitchord.data.model.Song
+ import com.music.bitchord.data.settings.AppSettings
+@@ -122,7 +123,10 @@
+      * index comes back under [CanvasSource.OTHER]. Each search is held to
+      * [CanvasArtwork.matches].
+      */
+-    suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = coroutineScope {
++    suspend fun shareClipsFor(
++        song: Song,
++        onClip: (CanvasArtwork) -> Unit = {},
++    ): Map<CanvasSource, CanvasArtwork> = coroutineScope {
+         val playing = cached(song)
+         val title = song.title.cleaned()
+         val artist = song.artist.cleaned()
+@@ -142,6 +146,9 @@
+                 else -> runCatching { SpotifyCanvas.search(title, artist, album) }.getOrNull().ok()
+             }
+         }
++        // Publish independently on the caller's dispatcher, never on the IO workers.
++        launch { apple.await()?.let(onClip) }
++        launch { spotify.await()?.let(onClip) }
+         buildMap {
+             if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
+             apple.await()?.let { put(CanvasSource.APPLE, it) }
+--- /dev/null
++++ b/app/src/main/res/values/podium_share_styles.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="podium_share_local">Using a cover style until matching motion artwork is available.</string>
++    <string name="podium_share_image">Using a still cover style for this image.</string>
++</resources>
