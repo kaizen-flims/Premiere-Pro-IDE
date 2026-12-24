@@ -4,6 +4,61 @@ import kotlinx.coroutines.*
 import org.junit.Test
 
 class FastMediaTest {
+    @Test fun partialCacheOnlyRestartsAnOnlineOrphanWithNoHead() {
+        for (mask in 0..31) {
+            val restart = FastMedia.needsFreshStart(
+                position = if (mask and 1 == 0) 0L else 500L,
+                online = mask and 2 != 0,
+                chosen = mask and 4 != 0,
+                complete = mask and 8 != 0,
+                hasHead = mask and 16 != 0,
+            )
+            check(restart == (mask == 2))
+        }
+    }
+
+    @Test fun prefetchWaitsForCurrentAudio() {
+        check(!FastMedia.canPrefetch(false, false))
+        check(!FastMedia.canPrefetch(true, false))
+        check(!FastMedia.canPrefetch(false, true))
+        check(FastMedia.canPrefetch(true, true))
+    }
+
+    @Test fun missingBackupCannotLeaveLoaderWaitingOnPrimary() = runBlocking {
+        val slow = CompletableDeferred<Result<String>>()
+        val error = runCatching {
+            FastMedia.start(80L) {
+                FastMedia.firstPlayable(slow, CompletableDeferred<String?>(null), 5L)
+            }
+        }.exceptionOrNull()
+        check(error is FastMedia.StartTimeout && slow.isCancelled)
+    }
+
+    @Test fun timeoutStopsBothWaiters() = runBlocking {
+        val a = CompletableDeferred<Result<String>>()
+        val b = CompletableDeferred<String?>()
+        val error = runCatching {
+            FastMedia.start(80L) { FastMedia.firstPlayable(a, b, 5L) }
+        }.exceptionOrNull()
+        check(error is FastMedia.StartTimeout && a.isCancelled && b.isCancelled)
+    }
+
+    @Test fun cancellationIsNotAPlaybackFailure() = runBlocking {
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            FastMedia.start<String> { awaitCancellation() }
+        }
+        job.cancelAndJoin()
+        check(job.isCancelled)
+        check(FastMedia.start { "ready" } == "ready")
+    }
+
+    @Test fun lateDirectStreamCanBeatSlowFallback() = runBlocking {
+        val pending = CompletableDeferred<Result<String>>()
+        val direct = CompletableDeferred<String?>("direct")
+        check(FastMedia.firstPlayable(pending, direct, 0L) == "direct")
+        check(pending.isCancelled)
+    }
+
     @Test fun noSearchWhileBufferingOrDisabled() {
         for (mask in 0..7) check(FastMedia.shouldSearch(mask and 1 != 0, mask and 2 != 0, mask and 4 != 0) == (mask == 7))
         check(FastMedia.SEARCH_MS == 5_000L)

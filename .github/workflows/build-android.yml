@@ -126,7 +126,7 @@ jobs:
           chmod +x android/gradlew
 
       - name: Validate branding patch scripts
-        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py tools/patch_podium_cloud.py tools/podium_fast_media.py tools/patch_podium_glass.py
+        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py tools/patch_podium_cloud.py tools/podium_fast_media.py tools/patch_podium_glass.py tools/podium_streaming.py
 
       - name: Install image processing dependency
         run: python3 -m pip install --disable-pip-version-check Pillow
@@ -145,6 +145,9 @@ jobs:
 
       - name: Install native glass and motion
         run: python3 tools/patch_podium_glass.py android
+
+      - name: Apply original YouTube Music and external add-on quality policy
+        run: python3 tools/podium_streaming.py android
 
       - name: Verify Podium Air SVG branding assets
         run: |
@@ -192,12 +195,23 @@ jobs:
           cp tests/LivePolicyTest.kt "$target/"
           mkdir -p android/app/src/test/java/com/music/bitchord/playback
           cp tests/FastMediaTest.kt android/app/src/test/java/com/music/bitchord/playback/
+          mkdir -p android/app/src/test/java/com/music/bitchord/data/sources
+          cp tests/StreamingPolicyTest.kt android/app/src/test/java/com/music/bitchord/data/sources/
+          ui=android/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
+          grep -Fq 'stillRacing = !isLoading && song.videoId in racingLossless' "$ui"
+          if grep -Fq 'losslessRequested' "$ui"; then exit 1; fi
+          grep -Fq 'StreamingPolicy.request(' android/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt
           grep -Fq 'FastMedia.firstPlayable' android/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
           grep -Fq 'FastMedia.download' android/app/src/main/java/com/music/bitchord/download/Downloads.kt
+          playback=android/app/src/main/java/com/music/bitchord/playback
+          grep -Fq 'FastMedia.canPrefetch' "$playback/PlaybackService.kt"
+          grep -Fq 'FastMedia.needsFreshStart' "$playback/AudioCache.kt"
+          grep -Fq 'FastMedia.HEAD_START_MS' "$playback/DirectSourceGate.kt"
+          test "$(grep -Fc 'FastMedia.start {' "$playback/PlaybackService.kt")" = 4
           cd android
-          ./gradlew --no-daemon --stacktrace :app:testProdDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest' --tests 'com.music.bitchord.playback.FastMediaTest'
+          ./gradlew --no-daemon --stacktrace :app:testProdDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest' --tests 'com.music.bitchord.playback.FastMediaTest' --tests 'com.music.bitchord.data.sources.StreamingPolicyTest'
 
-      - name: Build signed Podium Air 2.2.1
+      - name: Build signed Podium Air 2.2.2-rc2
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -212,20 +226,20 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='25' versionName='2.2.1'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='27' versionName='2.2.2-rc2'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signing-verification.txt"
           grep -Fqi 'certificate SHA-256 digest: fecd7966b7cff88be9aeb7be70bfc10b588d43569c8bf25c447dd4ae4d1d95a2' "$RUNNER_TEMP/signing-verification.txt"
           unzip -Z1 "$APK" > "$RUNNER_TEMP/apk-entries"
           if grep -q '^assets/glass/' "$RUNNER_TEMP/apk-entries"; then exit 1; fi
-          cp "$APK" Podium-Air-v2.2.1.apk
-          ls -lh Podium-Air-v2.2.1.apk
+          cp "$APK" Podium-Air-v2.2.2-rc2.apk
+          ls -lh Podium-Air-v2.2.2-rc2.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.2.1
-          path: Podium-Air-v2.2.1.apk
+          name: Podium-Air-v2.2.2-rc2
+          path: Podium-Air-v2.2.2-rc2.apk
           if-no-files-found: error
           retention-days: 14

@@ -3,7 +3,7 @@ name: Verify Podium Air playback and downloads
 on:
   pull_request:
     branches: [main]
-    paths: ['cloud/live/**', 'playback/**', 'tools/podium_fast_media.py', 'tests/FastMediaTest.kt', 'encore26/**', 'tools/patch_podium_encore26.py', 'tools/podium_live.py', 'tests/*Live*', 'tests/check_live_endpoint.py', '.github/workflows/verify-live.yml']
+    paths: ['cloud/live/**', 'playback/**', 'tools/podium_fast_media.py', 'tests/FastMediaTest.kt', 'tests/StreamingPolicyTest.kt', 'tools/podium_streaming.py', 'encore26/**', 'tools/patch_podium_encore26.py', 'tools/podium_live.py', 'tests/*Live*', 'tests/check_live_endpoint.py', '.github/workflows/verify-live.yml']
   workflow_dispatch:
 
 permissions:
@@ -86,7 +86,7 @@ jobs:
           chmod +x android/gradlew
 
       - name: Validate branding patch scripts
-        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py tools/patch_podium_cloud.py tools/patch_podium_glass.py
+        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py tools/patch_podium_cloud.py tools/patch_podium_glass.py tools/podium_streaming.py
 
       - name: Install image processing dependency
         run: python3 -m pip install --disable-pip-version-check Pillow
@@ -106,6 +106,9 @@ jobs:
       - name: Install native glass and motion
         run: python3 tools/patch_podium_glass.py android
 
+      - name: Apply original YouTube Music and external add-on quality policy
+        run: python3 tools/podium_streaming.py android
+
       - name: Isolate the playback candidate from existing apps
         run: |
           sed -i 's/applicationId = "com.dev.podium.air"/applicationId = "com.dev.podium.air.playback"/;s/resValue("string", "app_name", ".*")/resValue("string", "app_name", "Podium Air Playback Test")/' android/app/build.gradle.kts
@@ -119,13 +122,19 @@ jobs:
           cp tests/LivePolicyTest.kt "$target/"
           mkdir -p android/app/src/test/java/com/music/bitchord/playback
           cp tests/FastMediaTest.kt android/app/src/test/java/com/music/bitchord/playback/
+          mkdir -p android/app/src/test/java/com/music/bitchord/data/sources
+          cp tests/StreamingPolicyTest.kt android/app/src/test/java/com/music/bitchord/data/sources/
+          ui=android/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
+          grep -Fq 'stillRacing = !isLoading && song.videoId in racingLossless' "$ui"
+          if grep -Fq 'losslessRequested' "$ui"; then exit 1; fi
+          grep -Fq 'StreamingPolicy.request(' android/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt
           grep -Fq 'FastMedia.firstPlayable' android/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
           grep -Fq 'FastMedia.download' android/app/src/main/java/com/music/bitchord/download/Downloads.kt
       - name: Check public config response
         run: python3 tests/check_live_endpoint.py
       - name: Test policies and assemble isolated Android app
         working-directory: android
-        run: ./gradlew --no-daemon --stacktrace :app:testDevDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest' --tests 'com.music.bitchord.playback.FastMediaTest' :app:assembleDevDebug
+        run: ./gradlew --no-daemon --stacktrace :app:testDevDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest' --tests 'com.music.bitchord.playback.FastMediaTest' --tests 'com.music.bitchord.data.sources.StreamingPolicyTest' :app:assembleDevDebug
       - name: Save side-by-side test APK
         uses: actions/upload-artifact@v4
         with:
