@@ -186,6 +186,20 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Verify live configuration, playback and download policies
+        run: |
+          set -euo pipefail
+          python3 tests/check_live_endpoint.py
+          target=android/app/src/test/java/com/music/bitchord/data/backup
+          mkdir -p "$target"
+          cp tests/LivePolicyTest.kt "$target/"
+          mkdir -p android/app/src/test/java/com/music/bitchord/playback
+          cp tests/FastMediaTest.kt android/app/src/test/java/com/music/bitchord/playback/
+          grep -Fq 'FastMedia.firstPlayable' android/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
+          grep -Fq 'FastMedia.download' android/app/src/main/java/com/music/bitchord/download/Downloads.kt
+          cd android
+          ./gradlew --no-daemon --stacktrace :app:testProdDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest' --tests 'com.music.bitchord.playback.FastMediaTest'
+
       - name: Build signed Podium Air 2.2.2
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
