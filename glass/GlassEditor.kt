@@ -159,20 +159,18 @@ internal fun GlassEditor(enabled:Boolean, supported:Boolean, economy:Boolean, re
             }
             if(pane==0) {
                 Pick("Dock style",DockLayout.entries.map{it.name},state.layout.ordinal) {save(state.copy(layout=DockLayout.entries[it]))}
-                if(!classic) {
-                    Pick("Position",listOf("Bottom","Top"),if(state.top) 1 else 0){save(state.copy(top=it==1))}
-                    SettingsSubRow("Glow",state.glow,{save(state.copy(glow=it))})
-                    if (state.glow) {
-                        SettingsSubRow("Custom glow colour",state.glowColor!=null,{
-                            save(state.copy(glowColor=if(it) (state.accent ?: 0xe53935) else null))
-                        })
-                        state.glowColor?.let { PaintPicker("Glow colour",it){n->save(state.copy(glowColor=n))} }
-                    }
-                    SettingsSubRow("Custom selected icon",state.accent!=null,{save(state.copy(accent=if(it) 0xe53935 else null))})
-                    state.accent?.let { PaintPicker("Selected icon colour",it){n->save(state.copy(accent=n))} }
-                    SettingsSubRow("Custom inactive icons",state.icons!=null,{save(state.copy(icons=if(it) 0x969ca3 else null))})
-                    state.icons?.let { PaintPicker("Inactive icon colour",it){n->save(state.copy(icons=n))} }
+                if(!classic) Pick("Position",listOf("Bottom","Top"),if(state.top) 1 else 0){save(state.copy(top=it==1))}
+                SettingsSubRow("Glow",state.glow,{save(state.copy(glow=it))})
+                if (state.glow) {
+                    SettingsSubRow("Custom glow colour",state.glowColor!=null,{
+                        save(state.copy(glowColor=if(it) (state.accent ?: 0xe53935) else null))
+                    })
+                    state.glowColor?.let { PaintPicker("Glow colour",it){n->save(state.copy(glowColor=n))} }
                 }
+                SettingsSubRow("Custom selected icon",state.accent!=null,{save(state.copy(accent=if(it) 0xe53935 else null))})
+                state.accent?.let { PaintPicker("Selected icon colour",it){n->save(state.copy(accent=n))} }
+                SettingsSubRow("Custom inactive icons",state.icons!=null,{save(state.copy(icons=if(it) 0x969ca3 else null))})
+                state.icons?.let { PaintPicker("Inactive icon colour",it){n->save(state.copy(icons=n))} }
             }
             if(classic && pane<2) Note("Classic uses the original simple navigation bar. Choose a floating style to edit the glass.")
             if(pane==1 && !classic) {
