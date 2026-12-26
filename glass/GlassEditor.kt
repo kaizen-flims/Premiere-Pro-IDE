@@ -31,7 +31,7 @@ import com.music.bitchord.ui.components.liquidGlass
 import com.music.bitchord.ui.icons.BitChordIcons
 
 private val inset = Modifier.padding(horizontal=16.dp)
-private val colors = listOf(0xe53935,0xff8c28,0x00a882,0x2680ff,0x9359dd,0xffffff,0x161619)
+private val colors = listOf(0xe53935,0xff8c28,0x00a882,0x2680ff,0x9359dd,0xffffff,0x000000,0x161619)
 private fun hex(value:Int) = value.toString(16).padStart(6,'0').uppercase()
 
 @Composable private fun Note(text:String) {
@@ -120,7 +120,8 @@ private fun hex(value:Int) = value.toString(16).padStart(6,'0').uppercase()
                     horizontalArrangement=Arrangement.SpaceEvenly) {
                     tabs.forEachIndexed { i,item ->
                         IconButton(onClick={tab=i}) { Icon(item.icon,item.label,
-                            tint=if(i==tab) Color(0xffe53935) else MaterialTheme.colorScheme.onSurface) }
+                            tint=(if(i==tab) state.accent else state.icons)?.let { Color(it or 0xff000000.toInt()) }
+                                ?: com.music.bitchord.ui.components.glassContentColor()) }
                     }
                 }
             }
@@ -161,7 +162,14 @@ internal fun GlassEditor(enabled:Boolean, supported:Boolean, economy:Boolean, re
                 if(!classic) {
                     Pick("Position",listOf("Bottom","Top"),if(state.top) 1 else 0){save(state.copy(top=it==1))}
                     SettingsSubRow("Glow",state.glow,{save(state.copy(glow=it))})
-                    PaintPicker("Selected icon colour",state.accent){save(state.copy(accent=it))}
+                    if (state.glow) {
+                        SettingsSubRow("Custom glow colour",state.glowColor!=null,{
+                            save(state.copy(glowColor=if(it) (state.accent ?: 0xe53935) else null))
+                        })
+                        state.glowColor?.let { PaintPicker("Glow colour",it){n->save(state.copy(glowColor=n))} }
+                    }
+                    SettingsSubRow("Custom selected icon",state.accent!=null,{save(state.copy(accent=if(it) 0xe53935 else null))})
+                    state.accent?.let { PaintPicker("Selected icon colour",it){n->save(state.copy(accent=n))} }
                     SettingsSubRow("Custom inactive icons",state.icons!=null,{save(state.copy(icons=if(it) 0x969ca3 else null))})
                     state.icons?.let { PaintPicker("Inactive icon colour",it){n->save(state.copy(icons=n))} }
                 }
@@ -199,7 +207,7 @@ internal fun GlassEditor(enabled:Boolean, supported:Boolean, economy:Boolean, re
         }
         TextButton(onClick={
             save(when(pane) {
-                0 -> state.copy(layout=original.layout,top=false,bar=original.bar,accent=original.accent,icons=null,glow=false)
+                0 -> state.copy(layout=original.layout,top=false,bar=original.bar,accent=original.accent,icons=null,glow=false,glowColor=null)
                 1 -> state.copy(lens=original.lens,lensEnabled=true,bendIcons=true,bendBar=true)
                 2 -> state.copy(surfaces=original.surfaces)
                 else -> state.copy(slides=true,slideMs=original.slideMs)

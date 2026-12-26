@@ -118,9 +118,10 @@ sub(nav,"    val pillShape = remember { RoundedCornerShape(percent = 50) }",""" 
     val pillShape = remember(options.bar.radius) { RoundedCornerShape(percent = options.bar.radius) }
     val compact = options.layout == DockLayout.Compact
     val atTop = options.topDock && !preview""")
-sub(nav,"    val selectedColor = Color(0xFFE53935)","""    val selectedColor = Color(options.accent or 0xff000000.toInt())
+sub(nav,"    val selectedColor = Color(0xFFE53935)","""    val selectedColor = options.accent?.let { Color(it or 0xff000000.toInt()) } ?: contentColor
+    val halo = options.glowColor?.let { Color(it or 0xff000000.toInt()) } ?: selectedColor
     val restingColor = options.icons?.let { Color(it or 0xff000000.toInt()) } ?: contentColor""")
-sub(nav,"    val unselectedColor = contentColor.copy(alpha = 0.65f)","    val unselectedColor = if(options.icons==null) contentColor.copy(alpha=.65f) else restingColor")
+sub(nav,"    val unselectedColor = contentColor.copy(alpha = 0.65f)","    val unselectedColor = restingColor")
 sub(nav,"if (scanBounds == null && isSelected) selectedColor else contentColor","if (scanBounds == null && isSelected) selectedColor else restingColor")
 sub(nav,"    val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }","""    val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape=pillShape,dockSurface=true) }
     val miniSurface: @Composable () -> Modifier = {
@@ -130,8 +131,8 @@ sub(nav,".then(glassSurface())",".then(miniSurface())",2)
 sub(nav,"            .windowInsetsPadding(floatingBarInsets)\n            .padding(horizontal = NAV_BAR_GUTTER)\n            .padding(bottom = NAV_BAR_LIFT)","""            .then(if (preview || atTop) Modifier else Modifier.windowInsetsPadding(floatingBarInsets))
             .padding(horizontal = if(preview) 6.dp else NAV_BAR_GUTTER)
             .padding(bottom = if(preview || atTop) 0.dp else NAV_BAR_LIFT)
-            .then(if(options.glow) Modifier.shadow(16.dp,pillShape,clip=false,ambientColor=selectedColor,
-                spotColor=selectedColor) else Modifier)""")
+            .then(if(options.glow) Modifier.shadow(16.dp,pillShape,clip=false,ambientColor=halo,
+                spotColor=halo) else Modifier)""")
 sub(nav,"            indicatorColor = Color(0xFFE53935).copy(alpha = 0.14f),","            indicatorColor = selectedColor.copy(alpha=options.lens.tint/100f),")
 sub(nav,"        sizes = FloatingTabBarDefaults.sizes(","""        shapes = FloatingTabBarDefaults.shapes(tabBarShape=pillShape,
             tabShape=RoundedCornerShape(percent=options.lens.radius),
@@ -242,3 +243,28 @@ sub(activity,"                            onActiveTabTap = onActiveTabTap,\n    
                         }
                     }""")
 print("Native glass editor, original dock renderer and directional slides installed.")
+
+classic = c / "FloatingBottomBar.kt"
+add_imports(classic, "androidx.compose.ui.draw.shadow")
+sub(classic, "    val redAccent = Color(0xFFE53935)", """    val dockPrefs by AppSettings.glassOptions.collectAsStateWithLifecycle()
+    val redAccent = dockPrefs.accent?.let { Color(it or 0xff000000.toInt()) } ?: glassContentColor()
+    val halo = dockPrefs.glowColor?.let { Color(it or 0xff000000.toInt()) } ?: redAccent""")
+sub(classic,"val iconBaseTint = if (useGlass) glassTint else MaterialTheme.colorScheme.onSurface",
+    "val iconBaseTint = dockPrefs.icons?.let { Color(it or 0xff000000.toInt()) } ?: glassTint")
+sub(classic,"            .padding(bottom = NAV_BAR_LIFT)", """            .padding(bottom = NAV_BAR_LIFT)
+            .then(if(dockPrefs.glow) Modifier.shadow(16.dp,pillShape,clip=false,
+                ambientColor=halo,spotColor=halo) else Modifier)""")
+
+suite = root.parent / "suite"
+(app / "suite").mkdir(exist_ok=True)
+for file in suite.glob("*.kt"):
+    shutil.copyfile(file, app / "suite" / file.name)
+manifest = project / "app/src/main/AndroidManifest.xml"
+sub(manifest, "    <application", """    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <application""")
+sub(settings, "            val outputPrecisionTitle = stringResource(R.string.output_precision)", """            row("Audio tools", "speaker cleaner", "audio analyzer", "channel test", "sleep timer",
+                "converter", "voice recorder", "silence detector", "volume test", "ringtone", "quality checker") {
+                AudioSuite()
+            }
+            val outputPrecisionTitle = stringResource(R.string.output_precision)""")

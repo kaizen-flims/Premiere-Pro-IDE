@@ -39,7 +39,8 @@ data class GlassPreferences(
     val layout: DockLayout = DockLayout.Adaptive,
     val top: Boolean = false,
     val glow: Boolean = false,
-    val accent: Int = 0xe53935,
+    val accent: Int? = null,
+    val glowColor: Int? = null,
     val icons: Int? = null,
     val bar: GlassOptics = GlassOptics(),
     val surfaces: GlassOptics = GlassOptics(),
@@ -52,13 +53,18 @@ data class GlassPreferences(
 ) {
     val topDock get() = top && layout != DockLayout.Classic
     fun bounded() = copy(bar=bar.bounded(),surfaces=surfaces.bounded(),lens=lens.bounded(true),
-        accent=accent and 0xffffff,icons=icons?.and(0xffffff),slideMs=slideMs.coerceIn(180,600))
+        accent=accent?.and(0xffffff),glowColor=glowColor?.and(0xffffff),icons=icons?.and(0xffffff),slideMs=slideMs.coerceIn(180,600))
     fun encode() = codec.encodeToString(bounded())
     companion object {
         private val codec = Json { ignoreUnknownKeys=true; coerceInputValues=true; encodeDefaults=true }
         fun decode(text: String?): GlassPreferences =
             if (text.isNullOrBlank()) GlassPreferences()
-            else runCatching { codec.decodeFromString<GlassPreferences>(text).bounded() }.getOrDefault(GlassPreferences())
+            else runCatching { codec.decodeFromString<GlassPreferences>(text).bounded().let { old ->
+                // v1 encoded the default red even when the user never chose a colour.
+                if (!text.contains("\"glowColor\"") && old.accent == 0xe53935)
+                    old.copy(accent=null, glowColor=if(old.glow) old.accent else null)
+                else old
+            } }.getOrDefault(GlassPreferences())
     }
 }
 
