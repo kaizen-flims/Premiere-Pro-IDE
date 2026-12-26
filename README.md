@@ -6,11 +6,17 @@ This repository is the reusable Android build station for **Podium Air**. The of
 
 1. Implement the app-specific overlay and build changes here.
 2. The Podium Air repository calls `.github/workflows/build-android.yml` in this repository.
-3. The reusable workflow checks out the pinned **BitChord v1.10.1** Android source, applies the Podium Air identity and compatibility overlays, then installs **Encore 26** and **PodiumAir Cloud**.
+3. The reusable workflow checks out the pinned **BitChord v1.12** Android source, applies the Podium Air identity and compatibility overlays, then installs **Encore 26** and **PodiumAir Cloud**.
 4. It builds and verifies one signed universal production APK.
 5. The caller workflow in **Podium-Air** uploads the signed APK artifact for device testing.
 
-The workflow is deliberately a signed release build, not a debug APK. It does not publish a GitHub Release automatically. The existing Podium Air signing key is supplied by the caller repository's Actions secrets.
+The signed-candidate caller produces a signed APK for testing. Only the separate release caller publishes a GitHub Release. The existing Podium Air signing key is supplied by the caller repository's Actions secrets.
+
+## Android 2.3.0
+
+The [v1.12 source](https://github.com/TeamBitChord/BitChord/tree/115cde8e55dd189baed086b0a4f4f2ac4cf13348) includes the v1.11 and v1.11.1 changes. The Android build includes the paired Wear OS app. The existing Podium Air Cloud, live controls, playback preferences and custom glass remain in the overlays.
+
+Enable Karaoke in Settings → Playback. In Lyrics, tap the mic and adjust vocals. The first use downloads a verified model. A device check selects the four-part mixer or vocals only. Automix pauses during Karaoke. Smart track buffering and the lock screen player remain opt-in.
 
 ## Encore 26
 
@@ -30,7 +36,7 @@ See [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) for upstream attribution and licens
 
 ## Output
 
-The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.1.16.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
+The reusable workflow verifies the package ID, version name/code and APK signature, then uploads `Podium-Air-v2.3.0.apk` as a 14-day workflow artifact. It does not create a public release or publish a production tag.
 
 ## PodiumAir Cloud
 

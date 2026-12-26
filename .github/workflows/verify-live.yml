@@ -3,7 +3,7 @@ name: Verify Podium Air playback and downloads
 on:
   pull_request:
     branches: [main]
-    paths: ['cloud/live/**', 'playback/**', 'tools/podium_fast_media.py', 'tests/FastMediaTest.kt', 'encore26/**', 'tools/patch_podium_encore26.py', 'tools/podium_live.py', 'tests/*Live*', 'tests/check_live_endpoint.py', '.github/workflows/verify-live.yml']
+    paths: ['tools/lyrics-share.patch', 'tools/verify_upstream.py', 'cloud/live/**', 'playback/**', 'tools/podium_fast_media.py', 'tests/FastMediaTest.kt', 'encore26/**', 'tools/patch_podium_encore26.py', 'tools/podium_live.py', 'tests/*Live*', 'tests/check_live_endpoint.py', '.github/workflows/verify-live.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,11 +17,12 @@ jobs:
       - name: Checkout candidate overlays
         uses: actions/checkout@v4
 
-      - name: Checkout pinned BitChord Android source
+      - name: Checkout BitChord v1.12 for Android
         uses: actions/checkout@v4
         with:
-          repository: kushagrasinghx/BitChord
-          ref: v1.10.1
+          repository: TeamBitChord/BitChord
+          ref: 115cde8e55dd189baed086b0a4f4f2ac4cf13348 # v1.12
+          persist-credentials: false
           path: upstream
 
       - name: Verify upstream listening stats and Replay data foundation
@@ -72,18 +73,14 @@ jobs:
           cp -a upstream/sharedUi android/
           cp -a upstream/gradle android/
           cp upstream/build.gradle.kts upstream/gradle.properties upstream/gradlew android/
-          mkdir -p android/wearos android/native
-          cp -a upstream/wearos/protocol android/wearos/
-          # The phone's CMake targets compile these shared native sources.
-          # Exclude native/ffmpeg: the Android app consumes its packaged JNI libs.
-          cp -a upstream/native/analyzer android/native/
-          cp -a upstream/native/loopmix android/native/
-          cp -a upstream/native/third_party android/native/
+          cp -a upstream/wearos upstream/native upstream/licenses android/
           cp upstream/LICENSE android/LICENSE
-          test -f android/native/analyzer/audio_analysis.cpp
-          test -f android/native/loopmix/loop_mix_renderer.cpp
-          test -f android/native/third_party/signalsmith-stretch/signalsmith-stretch.h
+          test -s android/native/analyzer/vocal_spectrogram.cpp
+          test -s android/app/libs/onnxruntime-android-1.28.0-automix.aar
           chmod +x android/gradlew
+
+      - name: Install selectable Share lyrics backgrounds
+        run: git apply --directory=android tools/lyrics-share.patch
 
       - name: Validate branding patch scripts
         run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py tools/patch_podium_cloud.py tools/patch_podium_glass.py
@@ -106,9 +103,13 @@ jobs:
       - name: Install native glass and motion
         run: python3 tools/patch_podium_glass.py android
 
+      - name: Verify upstream features and Podium Air identity
+        run: python3 tools/verify_upstream.py upstream android
+
       - name: Isolate the playback candidate from existing apps
         run: |
           sed -i 's/applicationId = "com.dev.podium.air"/applicationId = "com.dev.podium.air.playback"/;s/resValue("string", "app_name", ".*")/resValue("string", "app_name", "Podium Air Playback Test")/' android/app/build.gradle.kts
+          sed -i 's/applicationId = "com.dev.podium.air"/applicationId = "com.dev.podium.air.playback"/' android/wearos/build.gradle.kts
           grep -Fq 'applicationId = "com.dev.podium.air.playback"' android/app/build.gradle.kts
           grep -Fq 'encoreCard = encore?.card' android/app/src/main/java/com/music/bitchord/MainActivity.kt
           grep -Fq 'if (encore != null)' android/app/src/main/java/com/music/bitchord/MainActivity.kt
@@ -125,7 +126,7 @@ jobs:
         run: python3 tests/check_live_endpoint.py
       - name: Test policies and assemble isolated Android app
         working-directory: android
-        run: ./gradlew --no-daemon --stacktrace :app:testDevDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest' --tests 'com.music.bitchord.playback.FastMediaTest' :app:assembleDevDebug
+        run: ./gradlew --no-daemon --stacktrace :app:testDevDebugUnitTest --tests 'com.music.bitchord.data.backup.LivePolicyTest' --tests 'com.music.bitchord.playback.FastMediaTest' --tests 'com.music.bitchord.playback.KaraokeProcessorTest' --tests 'com.music.bitchord.playback.karaoke.TrackMasksTest' --tests 'com.music.bitchord.playback.SmartBufferProtocolTest' --tests 'com.music.bitchord.playback.SmartTrackBufferSeekTest' --tests 'com.music.bitchord.data.settings.SmartBufferingPreferenceTest' :app:assembleDevDebug
       - name: Save side-by-side test APK
         uses: actions/upload-artifact@v4
         with:

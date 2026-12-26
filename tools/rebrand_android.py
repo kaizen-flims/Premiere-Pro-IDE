@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Podium Air 2.2.2 branding overlay to the pinned Android source."""
+"""Apply the Podium Air 2.3.0 branding overlay to the pinned Android source."""
 from pathlib import Path
 import re
 import shutil
@@ -27,14 +27,14 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Podium Air Android"
-include(":shared", ":sharedUi", ":app")
+include(":shared", ":sharedUi", ":app", ":wearos")
 """, encoding="utf-8")
 
 root_gradle = project / "build.gradle.kts"
 data = root_gradle.read_text(encoding="utf-8")
 for old, new in [
-    ('extra["bitchordVersionCode"] = 43', 'extra["podiumVersionCode"] = 28'),
-    ('extra["bitchordVersionName"] = "1.10.1"', 'extra["podiumVersionName"] = "2.2.2"'),
+    ('extra["bitchordVersionCode"] = 48', 'extra["podiumVersionCode"] = 29'),
+    ('extra["bitchordVersionName"] = "1.12"', 'extra["podiumVersionName"] = "2.3.0"'),
     ('extra["bitchordBetaSuffix"] = ""', 'extra["podiumBetaSuffix"] = ""'),
 ]:
     if old not in data:
@@ -64,24 +64,20 @@ data, prefix_count = re.subn(
 )
 if prefix_count != 1:
     raise SystemExit(f"Expected exactly one UPDATE_APK_PREFIX declaration, found {prefix_count}")
-# Keep the Android app and both KMP modules on the same Kotlin compiler line.
-# The pinned source has dependencies published with Kotlin 2.4 metadata; using
-# the older app compiler caused metadata reader failures. Align all Kotlin
-# Gradle plugins (Android, Multiplatform, JVM, Compose and Serialization).
-root_build = project / "build.gradle.kts"
-root_data = root_build.read_text(encoding="utf-8")
-old_kotlin_plugin_version = 'version "2.3.20"'
-new_kotlin_plugin_version = 'version "2.4.10"'
-plugin_version_count = root_data.count(old_kotlin_plugin_version)
-if plugin_version_count != 5:
-    raise SystemExit(
-        f"Expected five Kotlin plugin versions at 2.3.20, found {plugin_version_count}"
-    )
-root_build.write_text(
-    root_data.replace(old_kotlin_plugin_version, new_kotlin_plugin_version),
-    encoding="utf-8",
-)
-
+# Keep v1.12's Kotlin 2.4.21 and bundled watch app. The Wear data layer
+# requires both applications to share their package ID and signing identity.
+wear = project / "wearos/build.gradle.kts"
+watch = wear.read_text()
+for old, new in [
+    ('rootProject.extra["bitchord', 'rootProject.extra["podium'),
+    ('applicationId = "com.music.bitchord"', 'applicationId = "com.podium.air"'),
+    ('applicationId = "com.dev.bitchord"', 'applicationId = "com.dev.podium.air"'),
+    ('"app_name", "BitChord', '"app_name", "Podium Air'),
+]:
+    if old not in watch:
+        raise SystemExit(f"Missing Wear build setting: {old}")
+    watch = watch.replace(old, new)
+wear.write_text(watch)
 # Confirm the app module retains the same JVM target without suppressing
 # Kotlin metadata compatibility checks.
 kotlin_block = """kotlin {
@@ -98,7 +94,7 @@ app_gradle.write_text(data, encoding="utf-8")
 # public storage folder so local files and downloads remain in place.
 import xml.etree.ElementTree as ET
 
-for base in [project / "app/src/main/res", project / "sharedUi/src/commonMain/composeResources"]:
+for base in [project / "app/src/main/res", project / "sharedUi/src/commonMain/composeResources", project / "wearos/src/main/res"]:
     if not base.exists():
         continue
     for xml in base.glob("values*/strings.xml"):
@@ -160,24 +156,29 @@ for rel in [
     (project / rel).write_text(vector_xml, encoding="utf-8")
 
 replacements = {
+    # Keep first-use model downloads compatible if upstream replaces its latest assets.
+    "app/src/main/java/com/music/bitchord/playback/smart/AutomixModels.kt": [
+        ("https://github.com/TeamBitChord/BitChord/releases/latest/download/model_",
+         "https://github.com/TeamBitChord/BitChord/releases/download/v1.12/model_"),
+    ],
     "app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt": [
-        ("https://api.github.com/repos/kushagrasinghx/BitChord/releases/latest",
-         "https://api.github.com/repos/kaizen-flims/Podium-Air/releases/latest"),
+        ('private const val RELEASE_REPO = "TeamBitChord/BitChord"',
+         'private const val RELEASE_REPO = "kaizen-flims/Podium-Air"'),
         ('"bitchord-${info.version}.apk"', '"podium-air-${info.version}.apk"'),
     ],
     "app/src/main/java/com/music/bitchord/BitChordApplication.kt": [
-        ("BitChord/${BuildConfig.VERSION_NAME} (Android; +https://github.com/kushagrasinghx/BitChord)",
+        ("BitChord/${BuildConfig.VERSION_NAME} (Android; +https://github.com/TeamBitChord/BitChord)",
          "Podium Air/${BuildConfig.VERSION_NAME} (Android; +https://github.com/kaizen-flims/Podium-Air)"),
     ],
     "app/src/main/java/com/music/bitchord/data/discord/DiscordRPC.kt": [
-        ("https://github.com/kushagrasinghx/BitChord", "https://github.com/kaizen-flims/Podium-Air"),
+        ("https://github.com/TeamBitChord/BitChord", "https://github.com/kaizen-flims/Podium-Air"),
     ],
     "app/src/main/java/com/music/bitchord/data/scrobbling/LastFM.kt": [
-        ("BitChord (https://github.com/kushagrasinghx/BitChord)",
+        ("BitChord (https://github.com/TeamBitChord/BitChord)",
          "Podium Air (https://github.com/kaizen-flims/Podium-Air)"),
     ],
     "app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt": [
-        ("https://github.com/kushagrasinghx/BitChord", "https://github.com/kaizen-flims/Podium-Air"),
+        ("https://github.com/TeamBitChord/BitChord", "https://github.com/kaizen-flims/Podium-Air"),
         ('append("bitchord $version  ")', 'append("Podium Air $version  ")'),
     ],
     "app/src/main/java/com/music/bitchord/ui/player/LyricsShareCard.kt": [
@@ -204,6 +205,7 @@ replacements = {
         (".height(11.dp)", ".height(13.dp)"),
     ],
     "sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt": [
+        ("private const val LOGO_ASPECT = 730f / 484f", "private const val LOGO_ASPECT = 1f"),
         ("private const val LOGO_TO_FONT = 0.9f", "private const val LOGO_TO_FONT = 1.5f"),
     ],
     "app/src/main/java/com/music/bitchord/ui/replay/ReplayPoster.kt": [
@@ -255,7 +257,7 @@ if old_website not in data:
     raise SystemExit("Could not locate the expected settings Website link.")
 data = data.replace(
     old_website,
-    'LinkAnnotation.Url("https://podiumair.pages.dev", linkStyles)',
+    'LinkAnnotation.Url("https://podium-air-website.pages.dev/", linkStyles)',
     1,
 )
 data = data.replace("import com.music.bitchord.AppIcon\n", "")
@@ -346,6 +348,12 @@ with Image.open(legacy) as source:
     canvas.save(icon_dir / "legacy_icon.png", optimize=True)
 print(f"Launcher icon normalized: trimmed transparent padding from {icon.size[0]}x{icon.size[1]} to {canvas_size}x{canvas_size}")
 
+watch_res = project / "wearos/src/main/res/drawable-nodpi"
+watch_res.mkdir(parents=True, exist_ok=True)
+shutil.copy2(icon_dir / "legacy_icon.png", watch_res / "legacy_icon.png")
+watch_manifest = project / "wearos/src/main/AndroidManifest.xml"
+watch_manifest.write_text(watch_manifest.read_text().replace("@mipmap/ic_launcher", "@drawable/legacy_icon"))
+
 manifest = project / "app/src/main/AndroidManifest.xml"
 data = manifest.read_text(encoding="utf-8")
 data = data.replace('@mipmap/ic_launcher_round', '@drawable/legacy_icon')
@@ -398,8 +406,8 @@ notification.write_text(f'''<!-- Podium Air notification mark. Android renders t
 ''', encoding="utf-8")
 
 assert 'applicationId = "com.podium.air"' in app_gradle.read_text(encoding="utf-8")
-assert 'extra["podiumVersionCode"] = 28' in root_gradle.read_text(encoding="utf-8")
-assert 'extra["podiumVersionName"] = "2.2.2"' in root_gradle.read_text(encoding="utf-8")
+assert 'extra["podiumVersionCode"] = 29' in root_gradle.read_text(encoding="utf-8")
+assert 'extra["podiumVersionName"] = "2.3.0"' in root_gradle.read_text(encoding="utf-8")
 assert (icon_dir / "legacy_icon.png").is_file()
 assert (shared_drawables / "ic_logo.xml").is_file()
 assert "Podium Air $version" in (project / "app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt").read_text(encoding="utf-8")
@@ -422,5 +430,5 @@ assert "com.music.bitchord.AppIcon" not in settings_result
 manifest_result = manifest.read_text(encoding="utf-8")
 assert 'android:name=".LauncherDefault"' in manifest_result
 assert not re.search(r'android:name="\.Launcher(?!Default)', manifest_result)
-assert "kaizen-flims/Podium-Air/releases/latest" in (project / "app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt").read_text(encoding="utf-8")
+assert 'RELEASE_REPO = "kaizen-flims/Podium-Air"' in (project / "app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt").read_text(encoding="utf-8")
 print("Podium Air Android branding applied and verified.")

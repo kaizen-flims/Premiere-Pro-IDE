@@ -1,9 +1,11 @@
 # Upstream source and attribution
 
-Podium Air Android **2.1.16** is built from the Android portion of **BitChord v1.10.1** by **Kushagra Singh**.
+Podium Air Android **2.3.0** is built from the Android portion of **BitChord v1.12** by **Kushagra Singh and the BitChord contributors**.
 
-- Upstream repository: https://github.com/kushagrasinghx/BitChord
-- Upstream release: https://github.com/kushagrasinghx/BitChord/releases/tag/v1.10.1
+The signed candidate uses the Android and Wear OS modules from commit [115cde8](https://github.com/TeamBitChord/BitChord/tree/115cde8e55dd189baed086b0a4f4f2ac4cf13348). The complete source checkout, native sources, licenses, modifications and build steps are specified in [.github/workflows/build-android.yml](.github/workflows/build-android.yml). The on-device models retain the upstream integrity checks and download from the matching v1.12 release.
+
+- Upstream repository: https://github.com/TeamBitChord/BitChord
+- Upstream release: https://github.com/TeamBitChord/BitChord/releases/tag/v1.12
 - License: GNU General Public License v3.0 (GPL-3.0)
 
 The previous **Podium Encore 26** presentation was a native Android port of the Wrapped-style card flow and presentation architecture in **SimpMusic** by **maxrave-dev**.

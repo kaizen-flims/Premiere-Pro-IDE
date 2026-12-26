@@ -1,6 +1,41 @@
+diff --git a/app/src/main/java/com/music/bitchord/data/canvas/CanvasRepository.kt b/app/src/main/java/com/music/bitchord/data/canvas/CanvasRepository.kt
+index 53b0bbf..d2760b8 100644
+--- a/app/src/main/java/com/music/bitchord/data/canvas/CanvasRepository.kt
++++ b/app/src/main/java/com/music/bitchord/data/canvas/CanvasRepository.kt
+@@ -3,5 +3,6 @@ package com.music.bitchord.data.canvas
+ import kotlinx.coroutines.coroutineScope
+ import kotlinx.coroutines.async
++import kotlinx.coroutines.launch
+ import com.music.bitchord.data.DebugLog as Log
+ import com.music.bitchord.data.model.Song
+ import com.music.bitchord.data.settings.AppSettings
+@@ -122,7 +123,10 @@ object CanvasRepository {
+      * index comes back under [CanvasSource.OTHER]. Each search is held to
+      * [CanvasArtwork.matches].
+      */
+-    suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = coroutineScope {
++    suspend fun shareClipsFor(
++        song: Song,
++        onClip: (CanvasArtwork) -> Unit = {},
++    ): Map<CanvasSource, CanvasArtwork> = coroutineScope {
+         val playing = cached(song)
+         val title = song.title.cleaned()
+         val artist = song.artist.cleaned()
+@@ -142,6 +146,9 @@ object CanvasRepository {
+                 else -> runCatching { SpotifyCanvas.search(title, artist, album) }.getOrNull().ok()
+             }
+         }
++        // Publish independently on the caller's dispatcher, never on the IO workers.
++        launch { apple.await()?.let(onClip) }
++        launch { spotify.await()?.let(onClip) }
+         buildMap {
+             if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
+             apple.await()?.let { put(CanvasSource.APPLE, it) }
+diff --git a/app/src/main/java/com/music/bitchord/ui/player/AndroidLyricsShareSheet.kt b/app/src/main/java/com/music/bitchord/ui/player/AndroidLyricsShareSheet.kt
+index 2af7db7..4c0194b 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/AndroidLyricsShareSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/player/AndroidLyricsShareSheet.kt
-@@ -2,6 +2,7 @@
+@@ -2,6 +2,7 @@ package com.music.bitchord.ui.player
  
  import android.content.Intent
  import android.graphics.Bitmap
@@ -8,7 +43,7 @@
  import androidx.annotation.StringRes
  import androidx.compose.ui.draw.blur
  import com.music.bitchord.data.canvas.CanvasArtwork
-@@ -40,6 +41,7 @@
+@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
  import androidx.compose.ui.draw.clip
  import androidx.compose.ui.graphics.Color
  import androidx.compose.ui.graphics.asImageBitmap
@@ -16,7 +51,7 @@
  import androidx.compose.ui.graphics.vector.ImageVector
  import androidx.compose.ui.res.vectorResource
  import androidx.compose.ui.semantics.Role
-@@ -96,7 +98,6 @@
+@@ -100,7 +102,6 @@ internal fun AndroidLyricsShareSheet(
      val scope = rememberCoroutineScope()
      val haptics = rememberHaptics()
  
@@ -24,7 +59,7 @@
      var failed by remember(request) { mutableStateOf(false) }
      var saved by remember(request) { mutableStateOf(false) }
      // The 9:16 story is what these are mostly made for, so it is where the
-@@ -105,34 +106,31 @@
+@@ -109,34 +110,31 @@ internal fun AndroidLyricsShareSheet(
      // Remembered across shares: someone who takes the mark off wants it off.
      val showLogo by AppSettings.lyricsCardLogo.collectAsStateWithLifecycle()
  
@@ -54,13 +89,6 @@
 -    val clip = background.source?.takeIf { asVideo }?.let(clips::get)?.let { found ->
 -        // A story is 9:16: the 3:4 rendition crops to it with less thrown away.
 -        if (story) found.copy(url = found.portraitUrl ?: found.url) else found
--    }
--    // Synced lines carry where they are sung: the share becomes a video of
--    // that stretch of the song, each line lighting up as the vocal reaches it.
--    val timeline = remember(request) { shareTimeline(request.lines) }
--    // Nothing would move in a video with no vocal to follow and no clip.
--    val videoPossible = timeline != null || clips.isNotEmpty()
--    val isVideo = asVideo && (clip != null || timeline != null)
 +    val source = background.source
 +    val available = source?.let(clips::get)
 +    val videoPossible = timeline != null || available != null
@@ -70,12 +98,18 @@
 +        if (story && found.portraitUrl != null) {
 +            found.copy(url = found.portraitUrl ?: found.url, fallbackUrl = found.url)
 +        } else found
-+    }
+     }
+-    // Synced lines carry where they are sung: the share becomes a video of
+-    // that stretch of the song, each line lighting up as the vocal reaches it.
+-    val timeline = remember(request) { shareTimeline(request.lines) }
+-    // Nothing would move in a video with no vocal to follow and no clip.
+-    val videoPossible = timeline != null || clips.isNotEmpty()
+-    val isVideo = asVideo && (clip != null || timeline != null)
 +    val localStyle = source?.takeIf { clip == null && it != CanvasSource.OTHER }
      // Saving runs from the tap until the file is in the gallery: the export,
      // then the copy. "Saved!" only once both are done.
      var saving by remember(request) { mutableStateOf(false) }
-@@ -140,31 +138,46 @@
+@@ -144,17 +142,30 @@ internal fun AndroidLyricsShareSheet(
      // The card laid out once and drawable at any moment of the song: the
      // preview runs it on the song's own clock, so what is shared is what was
      // seen. [image] is the still card, for the frame's shape and for a PNG.
@@ -112,7 +146,8 @@
      }
  
      // One export per look, reused by Save and Share alike.
-     var exporting by remember(request) { mutableStateOf(false) }
+@@ -162,15 +173,17 @@ internal fun AndroidLyricsShareSheet(
+     var exportProgress by remember(request) { mutableStateOf<Int?>(null) }
      var exported by remember(request) { mutableStateOf<Pair<Any, File>?>(null) }
      suspend fun videoFile(): File? {
 -        val look = listOf(clip, story, showLogo)
@@ -121,17 +156,18 @@
          exported?.takeIf { it.first == look && it.second.exists() }?.let { return it.second }
 +        exported = null
          exporting = true
+         exportProgress = 0
          return try {
              // The export lays its own background — the clip, or the backdrop —
              // so the card it is handed is always the bare one.
 -            val overlay = lyricsCardPainter(context, request, story, showLogo, transparent = true)
--            exportLyricsVideo(context, request, clip, overlay, portrait = story)
+-            exportLyricsVideo(context, request, clip, overlay, portrait = story) { progress ->
 +            val overlay = lyricsCardPainter(context, card, story, showLogo, transparent = true)
-+            exportLyricsVideo(context, card, clip, overlay, portrait = story)
-                 ?.also { exported = look to it }
++            exportLyricsVideo(context, card, clip, overlay, portrait = story) { progress ->
+                 exportProgress = progress
+             }?.also { exported = look to it }
          } finally {
-             exporting = false
-@@ -186,7 +199,11 @@
+@@ -194,7 +207,11 @@ internal fun AndroidLyricsShareSheet(
              verticalArrangement = Arrangement.spacedBy(12.dp),
          ) {
              Text(
@@ -144,7 +180,7 @@
                  style = MaterialTheme.typography.bodyMedium,
                  color = Color.White.copy(alpha = 0.7f),
                  textAlign = TextAlign.Start,
-@@ -202,25 +219,23 @@
+@@ -210,25 +227,23 @@ internal fun AndroidLyricsShareSheet(
                  onSelect = {
                      haptics.play(Haptic.Tap)
                      asVideo = it == 0
@@ -182,7 +218,7 @@
  
              val bitmap = image
              // The card is only as tall as its lines, so the frame follows it:
-@@ -246,12 +261,12 @@
+@@ -254,12 +269,12 @@ internal fun AndroidLyricsShareSheet(
                          color = Color.White.copy(alpha = 0.75f),
                      )
                  }
@@ -197,7 +233,7 @@
                          isPlaying = true,
                          modifier = Modifier.matchParentSize().blur(PREVIEW_BLUR),
                      )
-@@ -485,3 +500,38 @@
+@@ -522,3 +537,38 @@ private val PREVIEW_BLUR = 10.dp
  /** One fill for the sheet's plain controls: the story button, Save and the logo row. */
  private val PlainFill = Color.White.copy(alpha = 0.10f)
  private const val LYRICS_FILE_PREFIX = "bitchord-lyrics"
@@ -236,38 +272,9 @@
 +    canvas.drawRect(0f, 0f, side, side, paint)
 +    return bitmap.asImageBitmap()
 +}
---- a/app/src/main/java/com/music/bitchord/data/canvas/CanvasRepository.kt
-+++ b/app/src/main/java/com/music/bitchord/data/canvas/CanvasRepository.kt
-@@ -2,6 +2,7 @@
- 
- import kotlinx.coroutines.coroutineScope
- import kotlinx.coroutines.async
-+import kotlinx.coroutines.launch
- import com.music.bitchord.data.DebugLog as Log
- import com.music.bitchord.data.model.Song
- import com.music.bitchord.data.settings.AppSettings
-@@ -122,7 +123,10 @@
-      * index comes back under [CanvasSource.OTHER]. Each search is held to
-      * [CanvasArtwork.matches].
-      */
--    suspend fun shareClipsFor(song: Song): Map<CanvasSource, CanvasArtwork> = coroutineScope {
-+    suspend fun shareClipsFor(
-+        song: Song,
-+        onClip: (CanvasArtwork) -> Unit = {},
-+    ): Map<CanvasSource, CanvasArtwork> = coroutineScope {
-         val playing = cached(song)
-         val title = song.title.cleaned()
-         val artist = song.artist.cleaned()
-@@ -142,6 +146,9 @@
-                 else -> runCatching { SpotifyCanvas.search(title, artist, album) }.getOrNull().ok()
-             }
-         }
-+        // Publish independently on the caller's dispatcher, never on the IO workers.
-+        launch { apple.await()?.let(onClip) }
-+        launch { spotify.await()?.let(onClip) }
-         buildMap {
-             if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
-             apple.await()?.let { put(CanvasSource.APPLE, it) }
+diff --git a/app/src/main/res/values/podium_share_styles.xml b/app/src/main/res/values/podium_share_styles.xml
+new file mode 100644
+index 0000000..f76b60d
 --- /dev/null
 +++ b/app/src/main/res/values/podium_share_styles.xml
 @@ -0,0 +1,5 @@

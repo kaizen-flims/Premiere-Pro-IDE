@@ -194,51 +194,51 @@ sub(activity,"    val navBarScroll = rememberFloatingTabBarScrollConnection()", 
         if (options.layout == DockLayout.Adaptive) FloatingTabBarInlineBehavior.OnScrollDown
         else FloatingTabBarInlineBehavior.Never)
     var dockReserve by remember { mutableIntStateOf(0) }""")
-sub(activity,"            Box(Modifier.weight(1f).fillMaxHeight()) {\n                AnimatedContent(","""            Box(Modifier.weight(1f).fillMaxHeight()) {
-                val topSpace = if(topDock) with(LocalDensity.current) { dockReserve.toDp() } else 0.dp
-                Box(Modifier.fillMaxSize().padding(top=topSpace)) {
-                AnimatedContent(""")
-sub(activity,"                    targetState = when {\n                        visibleEntry", """                    targetState = PageFrame(when {
-                        visibleEntry""")
-region(activity, "                        else -> AppDestination.Tab(selectedTab)", "                    modifier = Modifier\n                        .hazeSource(hazeState)", """                        else -> AppDestination.Tab(selectedTab)
-                    },selectedTab,navigator.entries.size+detailStack.size),
-                    contentKey = { it.page.key },
-                    transitionSpec = {
-                        val from=initialState
-                        val to=targetState
-                        if (reducePlayerMotion || !options.slides || from.page.key==to.page.key) {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        } else {
-                            val sign=pageDirection(from.tab,to.tab,from.depth,to.depth,mirroredPages)
-                            val curve=androidx.compose.animation.core.CubicBezierEasing(.22f,.8f,.22f,1f)
-                            androidx.compose.animation.slideInHorizontally(tween(options.slideMs,easing=curve)) {
-                                it*sign
-                            } togetherWith androidx.compose.animation.slideOutHorizontally(tween(options.slideMs,easing=curve)) {
-                                -it*sign
+sub(activity,"                Box(Modifier.weight(1f).fillMaxHeight()) {\n                    AnimatedContent(","""                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    val topSpace = if(topDock) with(LocalDensity.current) { dockReserve.toDp() } else 0.dp
+                    Box(Modifier.fillMaxSize().padding(top=topSpace)) {
+                    AnimatedContent(""")
+sub(activity,"                        targetState = when {\n                            visibleEntry", """                        targetState = PageFrame(when {
+                            visibleEntry""")
+region(activity, "                            else -> AppDestination.Tab(selectedTab)", "                        modifier = Modifier\n                            .hazeSource(hazeState)", """                            else -> AppDestination.Tab(selectedTab)
+                        },selectedTab,navigator.entries.size+detailStack.size),
+                        contentKey = { it.page.key },
+                        transitionSpec = {
+                            val from=initialState
+                            val to=targetState
+                            if (reducePlayerMotion || !options.slides || from.page.key==to.page.key) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                val sign=pageDirection(from.tab,to.tab,from.depth,to.depth,mirroredPages)
+                                val curve=androidx.compose.animation.core.CubicBezierEasing(.22f,.8f,.22f,1f)
+                                androidx.compose.animation.slideInHorizontally(tween(options.slideMs,easing=curve)) {
+                                    it*sign
+                                } togetherWith androidx.compose.animation.slideOutHorizontally(tween(options.slideMs,easing=curve)) {
+                                    -it*sign
+                                }
                             }
+                        },
+""")
+sub(activity, '                        label = "content",\n                    ) { destination ->','''                        label = "content",
+                    ) { frame ->
+                        val destination=frame.page''')
+sub(activity,"                    // Whichever bar is drawing reports", "                    } // page and its top controls\n\n                    // Whichever bar is drawing reports")
+sub(activity,"                        barsHeight = { floatingBarsHeight.intValue },\n                        modifier = Modifier.align(Alignment.BottomCenter),","""                        barsHeight = { floatingBarsHeight.intValue },
+                        modifier = Modifier.align(dockAlignment),""")
+sub(activity,"                    if (glassActive) Column(\n                        modifier = Modifier\n                            .align(Alignment.BottomCenter)","""                    if (glassDock) Column(
+                        modifier = Modifier
+                            .align(dockAlignment)""")
+sub(activity,"                            .onSizeChanged { floatingBarsHeight.intValue = it.height },\n                    ) {\n                        QueueActionNoticeHost(queueNotice)\n                        // Liquid glass", """                            .onSizeChanged { floatingBarsHeight.intValue = it.height }
+                            .then(if(topDock) Modifier.statusBarsPadding()
+                                .onSizeChanged { dockReserve=it.height }.padding(vertical=6.dp) else Modifier),
+                    ) {
+                        QueueActionNoticeHost(queueNotice)
+                        // Liquid glass""")
+sub(activity, "                        FloatingBottomBar(\n","""                        CompositionLocalProvider(LocalLiquidGlassEnabled provides false) {
+                        FloatingBottomBar(
+""")
+sub(activity,"                            onActiveTabTap = onActiveTabTap,\n                        )\n                    }","""                            onActiveTabTap = onActiveTabTap,
+                        )
                         }
-                    },
-""")
-sub(activity, '                    label = "content",\n                ) { destination ->','''                    label = "content",
-                ) { frame ->
-                    val destination=frame.page''')
-sub(activity,"                // Whichever bar is drawing reports", "                } // page and its top controls\n\n                // Whichever bar is drawing reports")
-sub(activity,"                    barsHeight = { floatingBarsHeight.intValue },\n                    modifier = Modifier.align(Alignment.BottomCenter),","""                    barsHeight = { floatingBarsHeight.intValue },
-                    modifier = Modifier.align(dockAlignment),""")
-sub(activity,"                if (glassActive) Column(\n                    modifier = Modifier\n                        .align(Alignment.BottomCenter)","""                if (glassDock) Column(
-                    modifier = Modifier
-                        .align(dockAlignment)""")
-sub(activity,"                        .onSizeChanged { floatingBarsHeight.intValue = it.height },\n                ) {\n                    QueueActionNoticeHost(queueNotice)\n                    // Liquid glass", """                        .onSizeChanged { floatingBarsHeight.intValue = it.height }
-                        .then(if(topDock) Modifier.statusBarsPadding()
-                            .onSizeChanged { dockReserve=it.height }.padding(vertical=6.dp) else Modifier),
-                ) {
-                    QueueActionNoticeHost(queueNotice)
-                    // Liquid glass""")
-sub(activity, "                    FloatingBottomBar(\n","""                    CompositionLocalProvider(LocalLiquidGlassEnabled provides false) {
-                    FloatingBottomBar(
-""")
-sub(activity,"                        onActiveTabTap = onActiveTabTap,\n                    )\n                }","""                        onActiveTabTap = onActiveTabTap,
-                    )
-                    }
-                }""")
+                    }""")
 print("Native glass editor, original dock renderer and directional slides installed.")

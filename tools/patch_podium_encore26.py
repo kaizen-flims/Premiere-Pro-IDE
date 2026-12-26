@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the Android-only Encore experience on the branded BitChord v1.10.1 tree."""
+"""Install the Android-only Encore experience on the branded BitChord v1.12 tree."""
 import shutil
 import sys
 from pathlib import Path
@@ -80,11 +80,11 @@ stats.write_text(data)
 home = shared / "HomeScreen.kt"
 data = section(home.read_text(), "    /** The Replay year story's button", "    replayYear: ReplayYearBadge? = null,",
                "    /** Optional Android annual listening card. */\n")
-data = change(data, "    replayYear: ReplayYearBadge? = null,\n    modifier: Modifier = Modifier,\n) {\n    val style = MaterialTheme.typography.displayLarge",
-              "    modifier: Modifier = Modifier,\n) {\n    val style = MaterialTheme.typography.displayLarge")
+data = change(data, "    replayYear: ReplayYearBadge? = null,\n    /** The Santa cap is worn,",
+              "    /** The Santa cap is worn,")
 data = change(data, "    replayYear: ReplayYearBadge? = null,", "    encoreCard: (@Composable () -> Unit)? = null,")
-data = change(data, "                item { HomeTitle(title, replayYear) }\n            }",
-              """                item { HomeTitle(title) }
+data = change(data, "                item { HomeTitle(title, replayYear, onSantaCapTap = capTap) }\n            }",
+              """                item { HomeTitle(title, onSantaCapTap = capTap) }
             }
             if (encoreCard != null) item(key = "encore-home") { encoreCard() }""")
 data = section(data, "        // The wordmark, and the year story", "        Row(", "")
