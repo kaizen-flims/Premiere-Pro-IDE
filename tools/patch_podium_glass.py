@@ -255,16 +255,12 @@ sub(classic,"            .padding(bottom = NAV_BAR_LIFT)", """            .paddi
             .then(if(dockPrefs.glow) Modifier.shadow(16.dp,pillShape,clip=false,
                 ambientColor=halo,spotColor=halo) else Modifier)""")
 
-suite = root.parent / "suite"
-(app / "suite").mkdir(exist_ok=True)
-for file in suite.glob("*.kt"):
-    shutil.copyfile(file, app / "suite" / file.name)
-manifest = project / "app/src/main/AndroidManifest.xml"
-sub(manifest, "    <application", """    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <application""")
-sub(settings, "            val outputPrecisionTitle = stringResource(R.string.output_precision)", """            row("Audio tools", "speaker cleaner", "audio analyzer", "channel test", "sleep timer",
-                "converter", "voice recorder", "silence detector", "volume test", "ringtone", "quality checker") {
-                AudioSuite()
-            }
-            val outputPrecisionTitle = stringResource(R.string.output_precision)""")
+# Keep the interaction changes as a reviewable Kotlin diff against the pinned
+# post-branding tree. No additional audio suite or microphone access is installed.
+import subprocess
+subprocess.run(
+    ["git", "apply", "--whitespace=error", "--directory=" + project.name,
+     str(root.parent / "tools/controls-2027.patch")],
+    cwd=project.parent, check=True,
+)
+print("Installed anchored menus, glass controls, lyrics motion and artist recommendations.")

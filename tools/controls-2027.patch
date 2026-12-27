@@ -1,0 +1,1581 @@
+diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
+index 584980a..87192b9 100644
+--- a/app/src/main/java/com/music/bitchord/MainActivity.kt
++++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
+@@ -224,7 +224,6 @@ import com.music.bitchord.playback.QueueBuilder
+ import com.music.bitchord.playback.QueueCoordinator
+ import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
+ import com.music.bitchord.playback.QueueShuffle
+-import com.music.bitchord.playback.ChristmasProgress
+ import com.music.bitchord.ui.screens.isSpeedDialSource
+ import com.music.bitchord.playback.QueueSource
+ import com.music.bitchord.playback.cast.CastController
+@@ -294,6 +293,8 @@ import com.music.bitchord.ui.components.GlassNavBar
+ import com.music.bitchord.ui.components.floatingtabbar.rememberFloatingTabBarScrollConnection
+ import com.music.bitchord.ui.components.FrostedTopBar
+ import com.music.bitchord.ui.components.LastfmLoginAlert
++import com.music.bitchord.ui.components.AndroidControlFeedback
++import com.music.bitchord.ui.components.LocalControlFeedback
+ import com.music.bitchord.ui.components.LocalAppBackdrop
+ import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+ import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
+@@ -510,6 +511,7 @@ class MainActivity : AppCompatActivity() {
+                     LocalOverscrollFactory provides iosOverscrollFactory,
+                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
+                     LocalAppBackdrop provides appBackdrop,
++                    LocalControlFeedback provides remember { AndroidControlFeedback() },
+                 ) {
+                 // The window's width, measured rather than asked for.
+                 //
+@@ -1906,58 +1908,6 @@ private fun BitChordApp(
+             title,
+         )
+     }
+-    /**
+-     * Home's Santa cap: a Christmas playlist, played as
+-     * [MainViewModel.ChristmasPlaylist.shuffle] says.
+-     *
+-     * In order, it picks up after the last of the playlist's tracks played
+-     * (the first, the first time) with shuffle off, and the queue pages in
+-     * the rest of the playlist as it plays, as a playlist page's Play does. Shuffled, shuffle goes on before the queue is built, as a release
+-     * page's Shuffle does, so the whole queue comes out shuffled, from a
+-     * random track.
+-     */
+-    val playChristmas: () -> Unit = {
+-        if (!refusedByHost()) {
+-            viewModel.christmasPlaylist { result ->
+-                result.fold(
+-                    onSuccess = { playlist ->
+-                        val label = context.getString(R.string.christmas_playlist)
+-                        val queue = playlist.songs.map {
+-                            it.copy(
+-                                playbackSource = label,
+-                                playbackSourceType = PlaybackSourceType.BROWSE,
+-                                playbackSourceId = playlist.browseId,
+-                            )
+-                        }
+-                        val source = QueueSource(label, PlaybackSourceType.BROWSE, playlist.browseId)
+-                        if (playlist.shuffle) {
+-                            QueueShuffle.enableForNextQueue()
+-                            playFrom(queue, playlist.start, source)
+-                        } else {
+-                            QueueShuffle.disableForNextQueue()
+-                            // All of a short playlist goes in the player, so the
+-                            // tracks queued after its last — the ones already
+-                            // heard — can be scrolled to and played again. A
+-                            // longer one keeps the usual window.
+-                            val whole = playlist.continuation == null &&
+-                                queue.size <= ChristmasProgress.FULL_QUEUE_MAX
+-                            playFrom(
+-                                queue,
+-                                playlist.start,
+-                                source,
+-                                boundedContext = playlist.continuation != null,
+-                                continuationToken = playlist.continuation,
+-                                fullQueue = whole,
+-                            )
+-                        }
+-                    },
+-                    onFailure = {
+-                        Toast.makeText(context, context.getString(R.string.couldnt_load_tracks), Toast.LENGTH_SHORT).show()
+-                    },
+-                )
+-            }
+-        }
+-    }
+     val addToQueue: (Song) -> Unit = { song ->
+         scope.launch {
+             if (refusedByHost()) return@launch
+@@ -2725,6 +2675,7 @@ private fun BitChordApp(
+     // The player's whole parameter list, kept apart from the sheet that
+     // mounts it so the sheet's own setup reads on its own.
+     val nowPlaying: @Composable (Song) -> Unit = { song ->
++        CompositionLocalProvider(LocalControlFeedback provides remember { AndroidControlFeedback() }) {
+         val effectiveSong = optimisticVersionSong?.takeIf {
+             it.videoId == convertedAudioId || it.videoId == convertedVideoId || it.videoId == keepVideoId ||
+             it.videoId == YtMusicRepository.cachedAudioVersion(song.videoId)?.videoId ||
+@@ -3065,6 +3016,7 @@ private fun BitChordApp(
+                 }
+             },
+         )
++        }
+     }
+ 
+     // One step back, from anywhere: the page on top of the stack, then a mood
+@@ -3736,7 +3688,6 @@ private fun BitChordApp(
+                                     artworkMotion = artworkMotion,
+                                     encoreCard = encore?.card,
+                                     homeLayout = homeLayout,
+-                                    onSantaCapTap = playChristmas,
+                                     onTopPickLongPress = { pick ->
+                                         pick.browseId?.let { browseId ->
+                                             onShelfLongPress(
+@@ -4181,7 +4132,16 @@ private fun BitChordApp(
+                             route != null || detail != null || selectedMoodGenre != null -> goBack
+                             else -> null
+                         },
+-                        modifier = Modifier.align(Alignment.TopCenter),
++                        modifier = Modifier.align(Alignment.TopCenter).then(
++                            if (homeHeadingVisible && selectedMoodGenre == null) Modifier.offset {
++                                val resting = (com.music.bitchord.ui.components.TopBarContentHeight / 2 +
++                                    com.music.bitchord.ui.components.TopBarContentGap +
++                                    com.music.bitchord.ui.screens.HomeLogoCenterFromContent).roundToPx()
++                                val y = if (homeListState.firstVisibleItemIndex == 0)
++                                    (resting - homeListState.firstVisibleItemScrollOffset).coerceAtLeast(0) else 0
++                                IntOffset(0, y)
++                            } else Modifier,
++                        ),
+                         // Only on the Search tab itself, not on anything pushed over it.
+                         accessory = if (
+                             selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
+@@ -4452,6 +4412,7 @@ private fun BitChordApp(
+                                 // three of its own controls — Apple Music leaves the
+                                 // profile off its album pages too.
+                                 if (!isReleaseDetail) TopBarAccountButton(
++                                    home = homeHeadingVisible && selectedMoodGenre == null,
+                                     account = account,
+                                     onClick = {
+                                         if (signedIn) {
+diff --git a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
+index 87bd13e..220a7c5 100644
+--- a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
++++ b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
+@@ -1978,13 +1978,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+                 runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()?.let(TopPicks::decode)
+             }?.takeIf { it.listener == identity && it.picks.isNotEmpty() }
+             stored?.let { AppleArtistPhotos.seed(it.photos) }
+-            if (stored != null) {
+-                _topPicks.value = stored.picks
++            val cachedArtists = stored?.let { TopPicks.artistPicks(it.picks) }.orEmpty()
++            if (stored != null && cachedArtists.isNotEmpty()) {
++                _topPicks.value = cachedArtists
+                 topPicksSlotShown = stored.day
+             } else if (!rebuild) {
+                 _topPicks.value = null
+             }
+-            if (!rebuild && stored?.day == slot) {
++            if (!rebuild && stored?.day == slot && cachedArtists.size == stored.picks.size) {
+                 _topPicksLoading.value = false
+                 return@launch
+             }
+@@ -2036,13 +2037,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+         "${now.toLocalDate()}T%02d".format(now.hour)
+ 
+     private suspend fun buildTopPicks(stored: TopPicks.Stored?): TopPicks.Build? {
+-        // Home's first page may already hold the account's mixes; give it a
+-        // moment to land so the builder reads them off it instead of asking.
+-        val shelves = withTimeoutOrNull(8_000L) { _home.first { it !is UiState.Loading } }
+-            .let { (it as? UiState.Success)?.data.orEmpty() }
+         return try {
+             TopPicks.build(
+-                homeShelves = shelves,
+                 local = localTaste(),
+                 // What the last row learned and showed: taste reinforced, and
+                 // familiar names rotating behind fresher ones.
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt b/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt
+new file mode 100644
+index 0000000..57714d2
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt
+@@ -0,0 +1,174 @@
++package com.music.bitchord.ui.components
++
++import android.os.Build
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithCache
++import androidx.compose.ui.draw.shadow
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Paint
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.drawOutline
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.layer.GraphicsLayer
++import androidx.compose.ui.input.pointer.PointerEventPass
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.data.settings.GlassFinish
++import com.music.bitchord.ui.components.backdrop.Backdrop
++import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
++import com.music.bitchord.ui.components.backdrop.drawBackdrop
++import com.music.bitchord.ui.components.backdrop.effects.blur
++import com.music.bitchord.ui.components.backdrop.effects.colorControls
++import com.music.bitchord.ui.components.backdrop.effects.lens
++import com.music.bitchord.ui.components.backdrop.shadow.Shadow
++
++/** Cast from each outline before clipping so the gap between the docks stays clear. */
++@Composable
++internal fun Modifier.dockHalo(shape: Shape, player: Boolean): Modifier {
++    val prefs by AppSettings.glassOptions.collectAsStateWithLifecycle()
++    val showShadow = if (player) prefs.surfaces.shadow else prefs.bar.shadow
++    if (!prefs.glow && !showShadow) return this
++    val color = if (prefs.glow) {
++        (prefs.glowColor ?: prefs.accent)?.let { Color(it or 0xff000000.toInt()) } ?: Color.Black
++    } else Color.Black
++    return shadow(if (prefs.glow) 16.dp else 10.dp, shape, clip = false,
++        ambientColor = color, spotColor = color)
++}
++
++/**
++ * One binding per player. Reuse the existing recording of the artwork, never the
++ * layer containing the buttons themselves. No additional capture while idle.
++ */
++internal class AndroidControlFeedback : ControlFeedback {
++    private var artwork by mutableStateOf<LayerBackdrop?>(null)
++
++    override fun background(layer: GraphicsLayer): Modifier = Modifier.onGloballyPositioned { coords ->
++        val recording = artwork?.takeIf { it.graphicsLayer === layer } ?: LayerBackdrop(layer)
++        recording.layerCoordinates = coords
++        artwork = recording
++    }
++
++    @Composable
++    override fun press(modifier: Modifier): Modifier = modifier.pressGlass(
++        artwork?.takeIf { it.layerCoordinates?.isAttached == true },
++    )
++}
++
++/**
++ * Observe only. The original clickable, scroll, drag, accessibility and haptic
++ * handlers own every gesture. A fast up within the same frame still lights up.
++ */
++@Composable
++internal fun Modifier.pressGlass(source: Backdrop? = null): Modifier {
++    if (!LocalLiquidGlassEnabled.current || !isGlassSupported()) return this
++    val reduced by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
++    if (reduced) return this
++    var down by remember { mutableStateOf(false) }
++    var taps by remember { mutableIntStateOf(0) }
++    val amount = remember { Animatable(0f) }
++    val observer = pointerInput(Unit) {
++        awaitEachGesture {
++            val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
++            down = true
++            taps++
++            try {
++                while (true) {
++                    val event = awaitPointerEvent(PointerEventPass.Initial)
++                    val change = event.changes.firstOrNull { it.id == first.id } ?: break
++                    if (!change.pressed || event.changes.size > 1 ||
++                        (change.position - first.position).getDistance() > viewConfiguration.touchSlop) break
++                }
++            } finally {
++                down = false
++            }
++        }
++    }
++    if (taps == 0) return observer
++    LaunchedEffect(down, taps) {
++        if (down) {
++            amount.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 1150f))
++        } else {
++            // Preserve velocity on interruption. A short tap needs an initial
++            // impulse because the finger may already be up on the first frame.
++            val velocity = maxOf(amount.velocity, (1f - amount.value).coerceAtLeast(0f) * 47f)
++            amount.animateTo(0f, spring(dampingRatio = 0.67f, stiffness = 520f), initialVelocity = velocity)
++        }
++    }
++    val active by remember { derivedStateOf { amount.isRunning || amount.value != 0f } }
++    if (!active) return observer
++    return observer.graphicsLayer {
++        val scale = 1f + 0.085f * amount.value.coerceIn(-0.15f, 1.15f)
++        scaleX = scale
++        scaleY = scale
++    }.touchLens(source) { amount.value }
++}
++
++/** Full optics over the player's artwork. In flat lists draw only a transient
++ * rim and glint so that text never samples a parent that contains itself. */
++@Composable
++internal fun Modifier.touchLens(source: Backdrop?, phase: () -> Float): Modifier {
++    val options by AppSettings.glassOptions.collectAsStateWithLifecycle()
++    val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
++    val performance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
++    val style = options.surfaces
++    val shape = RoundedCornerShape(percent = style.radius)
++    val solid = reduceBlur || style.finish == GlassFinish.Solid
++    val optical = source != null && !solid
++    val rim = drawWithCache {
++        val outline = shape.createOutline(size, layoutDirection, this)
++        val brush = Brush.linearGradient(listOf(
++            Color.White.copy(alpha = 0.94f), Color.White.copy(alpha = 0.09f),
++            Color.Black.copy(alpha = 0.14f), Color.White.copy(alpha = 0.68f),
++        ))
++        val stroke = Stroke(1.dp.toPx())
++        onDrawWithContent {
++            val strength = phase().coerceIn(0f, 1f)
++            if (!optical) drawOutline(outline, Color.White,
++                alpha = strength * (0.05f + style.tint * 0.0018f))
++            drawContent()
++            if (style.highlight) drawOutline(outline, brush, alpha = strength, style = stroke)
++        }
++    }
++    if (!optical || source == null) return rim
++    val paint = remember { Paint() }
++    return rim.drawBackdrop(
++        backdrop = source,
++        shape = { shape },
++        effects = {
++            if (style.vibrancy) colorControls(saturation = 1.25f)
++            if (style.finish.blurs && style.blur > 0) blur((style.blur * 0.25f).dp.toPx())
++            if (Build.VERSION.SDK_INT >= 33 && !performance && style.refracts) {
++                lens(
++                    refractionHeight = minOf(style.height.dp.toPx(), size.minDimension * 0.33f),
++                    refractionAmount = minOf(style.amount.dp.toPx(), size.minDimension * 0.25f),
++                    depthEffect = style.depth, chromaticAberration = style.spectrum,
++                )
++            }
++        },
++        // Blend the sampled artwork, never the symbol drawn on top.
++        onDrawBackdrop = { sample ->
++            val canvas = drawContext.canvas
++            paint.alpha = phase().coerceIn(0f, 1f) * 0.82f
++            canvas.saveLayer(Rect(Offset.Zero, size), paint)
++            try { sample() } finally { canvas.restore() }
++        },
++        onDrawSurface = {
++            drawRect(Color.White, alpha = (0.045f + style.tint * 0.0015f) * phase().coerceIn(0f, 1f))
++        },
++        highlight = null,
++        shadow = { if (style.shadow) Shadow(radius = 6.dp, alpha = phase().coerceIn(0f, 1f)) else null },
++    )
++}
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt b/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
+index 71de1d1..150c560 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
+@@ -1,6 +1,5 @@
+ package com.music.bitchord.ui.components
+ 
+-import androidx.compose.ui.draw.shadow
+ import androidx.compose.animation.core.AnimationSpec
+ import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.animation.core.snap
+@@ -223,7 +222,6 @@ fun FloatingBottomBar(
+     val container = MaterialTheme.colorScheme.surface
+     val dockPrefs by AppSettings.glassOptions.collectAsStateWithLifecycle()
+     val redAccent = dockPrefs.accent?.let { Color(it or 0xff000000.toInt()) } ?: glassContentColor()
+-    val halo = dockPrefs.glowColor?.let { Color(it or 0xff000000.toInt()) } ?: redAccent
+     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+@@ -301,8 +299,7 @@ fun FloatingBottomBar(
+             .windowInsetsPadding(floatingBarInsets)
+             .padding(horizontal = NAV_BAR_GUTTER)
+             .padding(bottom = NAV_BAR_LIFT)
+-            .then(if(dockPrefs.glow) Modifier.shadow(16.dp,pillShape,clip=false,
+-                ambientColor=halo,spotColor=halo) else Modifier)
++            .dockHalo(pillShape, player = false)
+             .fillMaxWidth()
+             .clip(pillShape)
+             .then(
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/FrostedTopBar.kt b/app/src/main/java/com/music/bitchord/ui/components/FrostedTopBar.kt
+index 1806f24..ad806cf 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/FrostedTopBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/FrostedTopBar.kt
+@@ -366,6 +366,7 @@ private fun ArtworkPageBackButton(
+         onClick = onClick,
+         modifier = modifier
+             .size(TOP_CONTROL_SIZE)
++            .pressGlass()
+             .then(artworkPageSurface(shape = shape, hazeState = hazeState)),
+     ) {
+         Icon(
+@@ -529,6 +530,7 @@ fun TopBarAccountButton(
+     onClick: () -> Unit,
+     onSwipeProfile: ((forward: Boolean) -> Boolean)? = null,
+     modifier: Modifier = Modifier,
++    home: Boolean = false,
+ ) {
+     val translation = remember { Animatable(0f) }
+     val scope = rememberCoroutineScope()
+@@ -537,6 +539,7 @@ fun TopBarAccountButton(
+     IconButton(
+         onClick = onClick,
+         modifier = modifier
++            .pressGlass()
+             .graphicsLayer { translationY = translation.value }
+             .pointerInput(onSwipeProfile) {
+                 if (onSwipeProfile == null) return@pointerInput
+@@ -553,6 +556,7 @@ fun TopBarAccountButton(
+                 )
+             },
+     ) {
++        val avatarSize = if (home) 40.dp else AVATAR_SIZE
+         val photo = account?.thumbnailUrl
+         if (photo != null) {
+             AsyncImage(
+@@ -560,14 +564,14 @@ fun TopBarAccountButton(
+                 contentDescription = stringResource(R.string.switch_account),
+                 contentScale = ContentScale.Crop,
+                 modifier = Modifier
+-                    .size(AVATAR_SIZE)
++                    .size(avatarSize)
+                     .clip(CircleShape)
+                     .thumbnailBorder(CircleShape),
+             )
+         } else {
+             Box(
+                 modifier = Modifier
+-                    .size(AVATAR_SIZE)
++                    .size(avatarSize)
+                     .clip(CircleShape)
+                     .background(MaterialTheme.colorScheme.surfaceVariant)
+                     .thumbnailBorder(CircleShape),
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+index 87e33f5..67017dc 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+@@ -10,7 +10,6 @@
+ package com.music.bitchord.ui.components
+ 
+ import com.music.bitchord.data.settings.DockLayout
+-import androidx.compose.ui.draw.shadow
+ import androidx.compose.animation.AnimatedVisibilityScope
+ import androidx.compose.animation.ExperimentalSharedTransitionApi
+ import androidx.compose.animation.SharedTransitionScope
+@@ -130,7 +129,6 @@ fun GlassNavBar(
+     val atTop = options.topDock && !preview
+     val contentColor = glassContentColor()
+     val selectedColor = options.accent?.let { Color(it or 0xff000000.toInt()) } ?: contentColor
+-    val halo = options.glowColor?.let { Color(it or 0xff000000.toInt()) } ?: selectedColor
+     val restingColor = options.icons?.let { Color(it or 0xff000000.toInt()) } ?: contentColor
+     val unselectedColor = restingColor
+     val haptics = rememberHaptics()
+@@ -150,9 +148,9 @@ fun GlassNavBar(
+     // A factory, not a value — see the note in FloatingTabBar's header. Each of
+     // the three surfaces gets its own glass modifier and so its own shape cache.
+     // The theme's own glass tint, as the liquid top bar has it — no white wash.
+-    val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape=pillShape,dockSurface=true) }
++    val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape=pillShape,dockSurface=true,castShadow=false) }
+     val miniSurface: @Composable () -> Modifier = {
+-        Modifier.liquidGlass(shape=RoundedCornerShape(percent=options.surfaces.radius))
++        Modifier.liquidGlass(shape=RoundedCornerShape(percent=options.surfaces.radius),castShadow=false)
+     }
+ 
+     FloatingTabBar(
+@@ -162,8 +160,6 @@ fun GlassNavBar(
+             .then(if (preview || atTop) Modifier else Modifier.windowInsetsPadding(floatingBarInsets))
+             .padding(horizontal = if(preview) 6.dp else NAV_BAR_GUTTER)
+             .padding(bottom = if(preview || atTop) 0.dp else NAV_BAR_LIFT)
+-            .then(if(options.glow) Modifier.shadow(16.dp,pillShape,clip=false,ambientColor=halo,
+-                spotColor=halo) else Modifier)
+             .fillMaxWidth(),
+         tabBarContentModifier = glassSurface,
+         inlineAccessory = song?.let { current ->
+@@ -217,11 +213,7 @@ fun GlassNavBar(
+             accessoryBackgroundColor = Color.Transparent,
+             indicatorColor = selectedColor.copy(alpha=options.lens.tint/100f),
+         ),
+-        // Flat, because the glass is not. Every surface here already draws its
+-        // own [Shadow.Default] as part of the backdrop pass, and the library's
+-        // Modifier.shadow on top of that is a second offscreen layer and a
+-        // second shadow render for each of them — three at rest, six mid-fold,
+-        // paying twice for a shadow you can only see once.
++        // The per-shape halo is outside each clip, including the mini player.
+         elevations = FloatingTabBarDefaults.elevations(
+             inlineElevation = 0.dp,
+             expandedElevation = 0.dp,
+@@ -489,7 +481,7 @@ private fun GlassNowPlaying(
+                         playPauseMotion.onTap()
+                         onPlayPause()
+                     },
+-                    modifier = Modifier.size(glyphSlot),
++                    modifier = Modifier.size(glyphSlot).pressGlass(LocalAppBackdrop.current),
+                 ) {
+                     PlayerPlayPauseGlyph(
+                         motion = playPauseMotion,
+@@ -516,7 +508,7 @@ private fun GlassNowPlaying(
+                         onNext()
+                     },
+                     enabled = !controlsLocked,
+-                    modifier = Modifier.size(glyphSlot),
++                    modifier = Modifier.size(glyphSlot).pressGlass(LocalAppBackdrop.current),
+                 ) {
+                     MiniPlayerNextGlyph(
+                         motion = nextMotion,
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
+index c5eca0c..a865e44 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
+@@ -9,9 +9,7 @@ import com.music.bitchord.ui.components.backdrop.drawBackdrop
+ import com.music.bitchord.ui.components.backdrop.effects.blur
+ import com.music.bitchord.ui.components.backdrop.effects.colorControls
+ import androidx.compose.animation.core.Animatable
+-import androidx.compose.animation.core.FastOutSlowInEasing
+ import androidx.compose.animation.core.LinearEasing
+-import androidx.compose.animation.core.Spring
+ import androidx.compose.animation.core.spring
+ import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.background
+@@ -185,6 +183,17 @@ fun Modifier.iosMenuPanel(
+     } else {
+         colors.fill
+     }
++    // Use the actual player/page snapshot. Keep the panel legible over
++    // album art and let the host cast the shadow outside its cached layer.
++    if (backdropFrost && LocalLiquidGlassEnabled.current && fillOverride == null && backdrop != null) {
++        return liquidGlass(
++            shape = RoundedCornerShape(30.dp),
++            surfaceTint = fill,
++            backdropSource = backdrop,
++            menuPanel = true,
++            castShadow = castsShadow,
++        )
++    }
+     val shadowed = if (castsShadow) iosMenuShadow() else this
+     val surface = if (hazeFrost) {
+         val style = remember(colors, fill) { menuFrost(colors.fill, alpha = fill.alpha) }
+@@ -284,6 +293,7 @@ fun RowScope.IosMenuQuickAction(
+         modifier = Modifier
+             .weight(1f)
+             .fillMaxHeight()
++            .controlPress(enabled)
+             .clip(RoundedCornerShape(16.dp))
+             .background(if (pressed) colors.pressed else Color.Transparent)
+             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+@@ -407,13 +417,8 @@ fun IosMenuRow(
+ }
+ 
+ /**
+- * A menu hung off a button rather than lifted out of a list — every ⋮ and ⋯ in
+- * the app opens its menu this way. The iOS panel lines its trailing edge up
+- * with [anchor]'s and grows out of the corner nearest the button: for one in
+- * the lower half of the screen, as the player's ⋯ is, it settles at the bottom
+- * and grows from its bottom corner; for one higher up, a row's ⋮ near the top
+- * of a list, it hangs down from the button's top and grows from its top
+- * corner. With no anchor it takes the bottom end.
++ * Scale about the button in window coordinates, including when the menu
++ * is taller than the free space on either side. Keep that point on close.
+  *
+  * Drawn in place, over whatever it is composed on top of — the player puts it
+  * inside its own sheet, so [backdrop], the player recorded live, can be
+@@ -437,7 +442,7 @@ fun <T : Any> IosMenuPopover(
+ ) {
+     var last by remember { mutableStateOf<Pair<T, Rect?>?>(null) }
+     val requested = item?.let { it to anchor }
+-    if (requested != null && requested.first != last?.first) {
++    if (requested != null && requested != last) {
+         SideEffect { last = requested }
+     }
+     val shown = requested ?: last ?: return
+@@ -478,12 +483,15 @@ fun <T : Any> IosMenuPopover(
+                 if (reduceMotion) {
+                     tween(durationMillis = 120, easing = LinearEasing)
+                 } else {
+-                    // Critically damped: it settles without overshooting.
+-                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f)
++                    spring(dampingRatio = 0.74f, stiffness = 540f)
+                 },
+             )
+         } else {
+-            progress.animateTo(0f, tween(durationMillis = if (reduceMotion) 100 else 170, easing = FastOutSlowInEasing))
++            progress.animateTo(
++                0f,
++                if (reduceMotion) tween(durationMillis = 100, easing = LinearEasing)
++                else spring(dampingRatio = 0.86f, stiffness = 840f),
++            )
+             last = null
+         }
+     }
+@@ -494,6 +502,8 @@ fun <T : Any> IosMenuPopover(
+ 
+     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
++    val options by AppSettings.glassOptions.collectAsStateWithLifecycle()
++    val glassPanel = LocalLiquidGlassEnabled.current && isGlassSupported() && backdrop != null
+     val scrim = Color.Black.copy(alpha = if (dark) 0.30f else 0.14f)
+     val insets = WindowInsets.safeDrawing
+     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
+@@ -527,7 +537,7 @@ fun <T : Any> IosMenuPopover(
+             // and the GPU draws a rounded rect's straight off, where a path's
+             // is a mask the size of the panel rasterized on the CPU — again
+             // at each new scale, every frame of the growth.
+-            Box(Modifier.iosMenuShadow(IosMenuShadowShape))
++            Box(if (!glassPanel || options.surfaces.shadow) Modifier.iosMenuShadow(IosMenuShadowShape) else Modifier)
+             Box(
+                 Modifier
+                     // Taps between rows land on the panel, not the scrim under it.
+@@ -572,7 +582,7 @@ fun <T : Any> IosMenuPopover(
+         val bottom = height - insets.getBottom(this) - 12.dp.roundToPx()
+ 
+         val scrimPlaceable = measurables[0].measure(Constraints.fixed(width, height))
+-        val panelWidth = IosMenuWidth.roundToPx().coerceAtMost(width - margin * 2)
++        val panelWidth = IosMenuWidth.roundToPx().coerceAtMost((width - margin * 2).coerceAtLeast(0))
+         val panel = measurables[2].measure(
+             Constraints(minWidth = panelWidth, maxWidth = panelWidth, maxHeight = (bottom - top).coerceAtLeast(0)),
+         )
+@@ -582,15 +592,29 @@ fun <T : Any> IosMenuPopover(
+         val panelX = (right - panel.width)
+             .coerceIn(margin, (width - margin - panel.width).coerceAtLeast(margin))
+         val lowest = (bottom - panel.height).coerceAtLeast(top)
+-        val hangsDown = anchorBounds != null && anchorBounds.center.y < height / 2f
+-        val panelY = if (hangsDown) anchorBounds.top.roundToInt().coerceIn(top, lowest) else lowest
++        val panelY = when {
++            anchorBounds == null -> lowest
++            anchorBounds.center.y <= (top + bottom) / 2f -> anchorBounds.top.roundToInt()
++            else -> (anchorBounds.bottom - panel.height).roundToInt()
++        }.coerceIn(top, lowest)
+ 
++        // TransformOrigin is relative to the *placed* panel. With a long
++        // action list, the button can be halfway along its edge.
++        val center = anchorBounds?.center ?: Offset(
++            panelX + panel.width / 2f, panelY + panel.height / 2f,
++        )
++        val pivot = TransformOrigin(
++            (center.x - panelX) / panel.width.coerceAtLeast(1),
++            (center.y - panelY) / panel.height.coerceAtLeast(1),
++        )
++        val seed = ((anchorBounds?.width ?: 38.dp.toPx()) /
++            panel.width.coerceAtLeast(1)).coerceIn(0.08f, 0.32f)
+         val growth: GraphicsLayerScope.() -> Unit = {
+-            val p = progress.value
+-            alpha = (p * 2.5f).coerceIn(0f, 1f)
++            val p = progress.value.coerceIn(0f, 1.035f)
++            alpha = (if (reduceMotion) p else p * 2.8f).coerceIn(0f, 1f)
+             if (!reduceMotion) {
+-                transformOrigin = TransformOrigin(1f, if (hangsDown) 0f else 1f)
+-                val scale = lerp(0.3f, 1f, p)
++                transformOrigin = pivot
++                val scale = lerp(seed, 1f, p)
+                 scaleX = scale
+                 scaleY = scale
+             }
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/IosSwitch.kt b/app/src/main/java/com/music/bitchord/ui/components/IosSwitch.kt
+index 1ab50a7..854c290 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/IosSwitch.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/IosSwitch.kt
+@@ -1,6 +1,15 @@
+ package com.music.bitchord.ui.components
+ 
+ import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.snap
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.data.settings.GlassFinish
++import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
++import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
+ import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.animation.core.spring
+ import androidx.compose.foundation.background
+@@ -21,7 +30,6 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.draw.shadow
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.TransformOrigin
+@@ -38,9 +46,8 @@ import com.music.bitchord.ui.haptics.rememberHaptics
+  * The iOS 26 switch: a wide green capsule and a white pill of a thumb, which
+  * stretches a little toward where it is going while pressed.
+  *
+- * Plain drawing only — a track, a thumb, a shadow. Every settings page has a
+- * column of these, and anything heavier per switch is paid that many times
+- * over on every scroll frame.
++ * Record the small track only during a press or a value change. Resting
++ * switches stay flat, including when a long settings list scrolls.
+  *
+  * It takes Material3's `Switch` call shape so a settings row adopts it by name
+  * alone. [thumbContent] and [colors] are accepted and ignored: on is iOS green
+@@ -70,13 +77,34 @@ fun IosSwitch(
+     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+     val interaction = remember { MutableInteractionSource() }
+     val pressed by interaction.collectIsPressedAsState()
++    val reduced by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
++    val reduceBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
++    val prefs by AppSettings.glassOptions.collectAsStateWithLifecycle()
++    val glass = LocalLiquidGlassEnabled.current && isGlassSupported() && enabled &&
++        !reduced && !reduceBlur && prefs.surfaces.finish != GlassFinish.Solid
++    val lift = remember { Animatable(0f) }
++    var previous by remember { mutableStateOf(checked) }
++    LaunchedEffect(checked, pressed, glass) {
++        val changed = previous != checked
++        previous = checked
++        when {
++            !glass -> lift.snapTo(0f)
++            pressed -> lift.animateTo(1f, spring(dampingRatio = 0.69f, stiffness = 1050f))
++            changed || lift.value > 0f -> {
++                if (changed && lift.value < 0.85f) lift.animateTo(1f, tween(85))
++                lift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 385f))
++            }
++        }
++    }
++    val moving = glass && (lift.isRunning || lift.value != 0f)
++    val trackLayer = if (moving) rememberLayerBackdrop() else null
+     val position by animateFloatAsState(
+         targetValue = if (checked) 1f else 0f,
+-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
++        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.78f, stiffness = 700f),
+         label = "iosSwitchThumb",
+     )
+     val stretch by animateFloatAsState(
+-        targetValue = if (pressed) 1.18f else 1f,
++        targetValue = if (pressed && !glass && !reduced) 1.18f else 1f,
+         animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+         label = "iosSwitchStretch",
+     )
+@@ -115,25 +143,31 @@ fun IosSwitch(
+                     Modifier
+                 },
+             )
+-            .size(TrackWidth, TrackHeight)
+-            .clip(CircleShape)
+-            .background(track),
++            .size(TrackWidth, TrackHeight),
+         contentAlignment = Alignment.CenterStart,
+     ) {
++        Box(Modifier.matchParentSize()
++            .then(if (trackLayer != null) Modifier.layerBackdrop(trackLayer) else Modifier)
++            .background(track, CircleShape))
++        val thumbShape = if (moving) RoundedCornerShape(percent = prefs.surfaces.radius) else CircleShape
+         Box(
+             Modifier
+                 .graphicsLayer {
+                     val travel = (TrackWidth - ThumbWidth - ThumbPadding * 2).toPx()
+                     val x = ThumbPadding.toPx() + travel * position
+                     translationX = if (ltr) x else -x
+-                    // Grows from the edge it is leaving, so the stretch reads
+-                    // as reaching toward the other side.
+-                    transformOrigin = TransformOrigin(if (checked == ltr) 1f else 0f, 0.5f)
+-                    scaleX = stretch
++                    transformOrigin = if (glass) TransformOrigin.Center
++                        else TransformOrigin(if (checked == ltr) 1f else 0f, 0.5f)
++                    val extension = if (moving) lift.value.coerceIn(-0.15f, 1.1f) else 0f
++                    scaleX = stretch + 0.17f * extension
++                    scaleY = 1f + 0.26f * extension
+                 }
+                 .size(ThumbWidth, ThumbHeight)
+-                .shadow(2.dp, CircleShape)
+-                .background(Color.White, CircleShape),
++                .then(if (moving && !prefs.surfaces.shadow) Modifier else Modifier.shadow(2.dp, thumbShape, clip = false))
++                .then(if (trackLayer != null) {
++                    Modifier.background(Color.White.copy(alpha = 1f - lift.value.coerceIn(0f, 1f)), thumbShape)
++                        .touchLens(trackLayer) { lift.value }
++                } else Modifier.background(Color.White, CircleShape)),
+         )
+     }
+ }
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt b/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
+index 8caa765..9274780 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
+@@ -206,11 +206,17 @@ fun Modifier.liquidGlass(
+     surfaceTint: Color? = null,
+     backdropSource: Backdrop? = null,
+     dockSurface: Boolean = false,
++    menuPanel: Boolean = false,
++    castShadow: Boolean = true,
+ ): Modifier {
+     if (!isGlassSupported()) return this
+     val options by AppSettings.glassOptions.collectAsStateWithLifecycle()
+     val optics = if (dockSurface) options.bar else options.surfaces
+-    val outline = if(optics.radius==50) shape else RoundedCornerShape(percent=optics.radius)
++    val outline = when {
++        menuPanel -> RoundedCornerShape((optics.radius * 0.6f).dp)
++        optics.radius == 50 -> shape
++        else -> RoundedCornerShape(percent = optics.radius)
++    }
+     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+     if (reduceDynamicBlur) {
+         return background(MaterialTheme.colorScheme.surface, shape)
+@@ -223,6 +229,7 @@ fun Modifier.liquidGlass(
+     val resolutionScale = if (glassPerformance) FROST_RESOLUTION_SCALE else GLASS_RESOLUTION_SCALE
+     val blurRadiusDp = when {
+         glassPerformance -> FROST_BLUR_RADIUS_DP
++        optics.finish.blurs && menuPanel -> optics.blur * 1.75f
+         optics.finish.blurs -> optics.blur.toFloat()
+         else -> 0f
+     }
+@@ -234,11 +241,18 @@ fun Modifier.liquidGlass(
+     } else {
+         Color(0xFF121212)
+     }
+-    val surfaceTintColor = (surfaceTint ?: themeTint).copy(alpha =
+-        if (surfaceTint != null && optics.tint==40) surfaceTint.alpha else optics.tint/100f)
++    val tintAlpha = when {
++        // Controls still set the tint. Dense menus need a contrast floor,
++        // especially when Clear is selected and text sits over artwork.
++        menuPanel && surfaceTint != null -> (surfaceTint.alpha +
++            (optics.tint - 40) / 125f).coerceIn(if (optics.finish.blurs && blurPx > 0) 0.52f else 0.78f, 1f)
++        surfaceTint != null && optics.tint == 40 -> surfaceTint.alpha
++        else -> optics.tint / 100f
++    }
++    val surfaceTintColor = (surfaceTint ?: themeTint).copy(alpha = tintAlpha)
+     if (optics.finish == GlassFinish.Solid) {
+         val solid = androidx.compose.ui.graphics.lerp(themeTint,MaterialTheme.colorScheme.surface,1f-optics.tint/100f)
+-        return this.then(if(optics.shadow) Modifier.shadow(6.dp,outline) else Modifier)
++        return this.then(if(castShadow && optics.shadow) Modifier.shadow(6.dp,outline) else Modifier)
+             .background(solid,outline).then(if(optics.highlight) Modifier.border(GLASS_EDGE_WIDTH,GLASS_EDGE_COLOR,outline) else Modifier)
+     }
+ 
+@@ -258,7 +272,7 @@ fun Modifier.liquidGlass(
+             }
+         },
+         highlight = { if (optics.highlight) Highlight.Default else null },
+-        shadow = { if (optics.shadow) Shadow.Default else null },
++        shadow = { if (castShadow && optics.shadow) Shadow.Default else null },
+         onDrawSurface = {
+             drawRect(color = surfaceTintColor, size = size)
+         },
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt b/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
+index f6c7019..7f7deb6 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
+@@ -402,6 +402,7 @@ fun MiniPlayer(
+                 locked = controlsLocked,
+                 onBlocked = onBlockedControl,
+             )
++            .dockHalo(shape, player = true)
+             .clip(shape)
+             .then(
+                 if (reduceDynamicBlur) {
+@@ -489,7 +490,7 @@ fun MiniPlayer(
+                         playPauseMotion.onTap()
+                         onPlayPause()
+                     },
+-                    modifier = Modifier.size(GLYPH_SLOT),
++                    modifier = Modifier.size(GLYPH_SLOT).pressGlass(LocalAppBackdrop.current),
+                 ) {
+                     PlayerPlayPauseGlyph(
+                         motion = playPauseMotion,
+@@ -513,7 +514,7 @@ fun MiniPlayer(
+                     onNext()
+                 },
+                 enabled = !controlsLocked,
+-                modifier = Modifier.size(GLYPH_SLOT),
++                modifier = Modifier.size(GLYPH_SLOT).pressGlass(LocalAppBackdrop.current),
+             ) {
+                 MiniPlayerNextGlyph(
+                     motion = nextMotion,
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
+index 5ae620a..ffb5aa5 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
+@@ -99,6 +99,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.draw.shadow
++import com.music.bitchord.ui.components.dockHalo
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.BlurEffect
+@@ -520,6 +521,7 @@ private fun SharedTransitionScope.InlineTab(
+                 animatedVisibilityScope = animatedVisibilityScope,
+                 zIndexInOverlay = 1f
+             )
++            .dockHalo(shapes.tabBarShape, player = false)
+             .shadow(
+                 shape = shapes.tabBarShape,
+                 elevation = elevations.inlineElevation
+@@ -579,6 +581,7 @@ private fun SharedTransitionScope.InlineStandaloneTab(
+                 animatedVisibilityScope = animatedVisibilityScope,
+                 zIndexInOverlay = 1f
+             )
++            .dockHalo(shapes.standaloneTabShape, player = false)
+             .shadow(
+                 shape = shapes.standaloneTabShape,
+                 elevation = elevations.inlineElevation
+@@ -627,6 +630,7 @@ private fun SharedTransitionScope.InlineAccessory(
+             accessory(
+                 Modifier
+                     .fillMaxSize()
++                    .dockHalo(shapes.accessoryShape, player = true)
+                     .shadow(
+                         shape = shapes.accessoryShape,
+                         elevation = elevations.inlineElevation
+@@ -751,6 +755,7 @@ private fun SharedTransitionScope.ExpandedAccessory(
+     ) {
+         accessory(
+             Modifier
++                .dockHalo(shapes.accessoryShape, player = true)
+                 .shadow(
+                     shape = shapes.accessoryShape,
+                     elevation = elevations.expandedElevation
+@@ -879,6 +884,7 @@ private fun SharedTransitionScope.ExpandedTabs(
+         CompositionLocalProvider(LocalGlassExport provides barGlass) {
+             Box(
+                 modifier = Modifier
++                    .dockHalo(shapes.tabBarShape, player = false)
+                     .shadow(
+                         shape = shapes.tabBarShape,
+                         elevation = elevations.expandedElevation
+@@ -1076,6 +1082,7 @@ private fun SharedTransitionScope.ExpandedStandaloneTab(
+                 animatedVisibilityScope = animatedVisibilityScope,
+                 zIndexInOverlay = 1f
+             )
++            .dockHalo(shapes.standaloneTabShape, player = false)
+             .shadow(
+                 shape = shapes.standaloneTabShape,
+                 elevation = elevations.expandedElevation
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/TopPicks.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/TopPicks.kt
+index 06da192..19a78bf 100644
+--- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/TopPicks.kt
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/TopPicks.kt
+@@ -30,12 +30,8 @@ import kotlin.random.Random
+  *  - the listener's top artists are ranked from their YouTube listening
+  *    history (the feed Recents was just built from, so normally no request),
+  *    with this app's own play counts as a second opinion;
+- *  - the three top artists' landing pages (one request each, in parallel)
+- *    supply the latest release, the artist photos, related artists, and the
+- *    header's Mix and Shuffle queues;
+- *  - My Supermix, Discover Mix and New Release Mix come off Home's Mixed for
+- *    you shelf when it is already loaded, or the Mixed for you page if not;
+- *  - a mood is a fixed category id, so it costs nothing until tapped.
++ *  - artist pages provide releases, photographs and playable queues.
++ * Other discovery features, including Find Your Mood, have their own shelves.
+  *
+  * A card with nothing behind it is left out rather than filled with a
+  * placeholder. Queues are fetched only on tap.
+@@ -45,7 +41,7 @@ object TopPicks {
+     private const val TAG = "BitChord"
+ 
+     /** How many artists get a page fetched — and so a card. */
+-    private const val ARTISTS = 3
++    private const val ARTISTS = 5
+ 
+     /**
+      * How far down the listener's chart those artists are drawn from. Every
+@@ -114,17 +110,12 @@ object TopPicks {
+      * they did before.
+      */
+     suspend fun build(
+-        homeShelves: List<HomeShelf>,
+         local: LocalTaste,
+-        now: LocalDateTime = LocalDateTime.now(),
+         affinity: Map<String, Double> = emptyMap(),
+         recent: List<String> = emptyList(),
+         random: Random = Random.Default,
+     ): Build = coroutineScope {
+-        val historyAsync = async { YtMusicRepository.recentHistory().getOrNull().orEmpty() }
+-        val mixesAsync = async { findMixes(homeShelves) }
+-
+-        val history = historyAsync.await()
++        val history = YtMusicRepository.recentHistory().getOrNull().orEmpty()
+         // Learn first, then rank against what was learned, so today's listening
+         // moves the row even on a build where the history request came back
+         // empty (signed out, or offline with only the local chart).
+@@ -147,12 +138,7 @@ object TopPicks {
+             // one, or a spelling of their name); two of them would be the
+             // same face on two cards.
+             .distinctBy { normalizedArtistName(it.name) }
+-        // Every artist face on the row is Apple Music's photo of them, not
+-        // YouTube's channel art: the artists themselves, and the people their
+-        // fans also play. Looked up together, a few at a time.
+-        val photos = applePhotos(artists)
+-        val mixes = mixesAsync.await()
+-        Log.d(TAG, "topPicks: history=${history.size} artists=${artists.map { it.name }} mixes=${mixes.keys}")
++            .filter { it.name.isNotBlank() }
+ 
+         // The first card is always the new release when there is one, as on
+         // Apple Music; the rest come in a different order every build. A
+@@ -162,27 +148,15 @@ object TopPicks {
+         val lead = latestRelease(artists, shownPicks)
+         // One card per artist: the lead's artist must not come straight back
+         // as one of the artist cards, or a single name owns half the row.
+-        val rest = onePerArtist(
+-            cards = listOf(
+-                personalStation(mixes, history, local),
+-                moodPick(now, local, random),
+-                artists.getOrNull(0)?.let { andSimilar(it, photos) },
+-                artists.getOrNull(1)?.let { featured(it, photos) },
+-                mixes[Mix.NEW_RELEASE]?.let { mix ->
+-                    TopPick(
+-                        kind = TopPickKind.NEW_RELEASE_MIX,
+-                        title = mix.title,
+-                        subtitle = mix.subtitle,
+-                        images = listOfNotNull(mix.thumbnailUrl),
+-                        watch = mix.watchTarget(),
+-                    )
+-                },
+-                artists.getOrNull(2)?.let { andSimilar(it, photos) },
+-                discoveryStation(mixes, artists, history),
+-            ),
+-            preUsed = lead?.artistName?.let(::normalizedArtistName)?.let { setOf(it) }.orEmpty(),
+-        ).shuffled(random)
+-        val picks = listOfNotNull(lead) + rest
++        val others = artists.filterNot { it.name == lead?.artistName }
++        val photos = applePhotos(others)
++        val cards = others.mapIndexed { i, artist ->
++            // Prefer the artist's own catalogue. Keep a radio or a real release
++            // as a fallback for profiles without a shuffle target or portrait.
++            if (i % 2 == 0) featured(artist, photos) ?: latestRelease(listOf(artist), shownPicks)
++            else andSimilar(artist, photos) ?: featured(artist, photos) ?: latestRelease(listOf(artist), shownPicks)
++        }
++        val picks = artistPicks(listOfNotNull(lead) + cards.filterNotNull().shuffled(random))
+         Build(
+             picks = picks,
+             affinity = learned,
+@@ -258,6 +232,15 @@ object TopPicks {
+         }
+     }
+ 
++    /** Also applied to pre-upgrade rows before their first frame on Home. */
++    fun artistPicks(cards: List<TopPick>): List<TopPick> = onePerArtist(cards.filter { card ->
++        !card.artistName.isNullOrBlank() && when (card.kind) {
++            TopPickKind.LATEST_RELEASE -> !card.browseId.isNullOrBlank()
++            TopPickKind.FEATURED_ARTIST, TopPickKind.ARTIST_AND_SIMILAR -> card.watch != null
++            else -> false
++        }
++    })
++
+     /** The queue a card starts. Never called for [TopPickKind.LATEST_RELEASE], which opens a page. */
+     suspend fun queue(pick: TopPick): Result<List<Song>> {
+         if (pick.kind == TopPickKind.MOOD) return moodQueue(pick)
+@@ -364,7 +347,7 @@ object TopPicks {
+     private suspend fun applePhotos(artists: List<ArtistCard>): Map<String, String> = coroutineScope {
+         val catalogues = LinkedHashMap<String, suspend () -> Collection<String>>()
+         artists.forEach { artist -> catalogues.putIfAbsent(artist.name) { AppleCatalogue.titlesOf(artist.page) } }
+-        artists.forEach { artist ->
++        artists.filterIndexed { i, _ -> i % 2 == 1 }.forEach { artist ->
+             artist.related.forEach { (name, channel) ->
+                 catalogues.putIfAbsent(name) {
+                     YtMusicRepository.artistLanding(channel).getOrNull()?.let(AppleCatalogue::titlesOf).orEmpty()
+@@ -437,8 +420,7 @@ object TopPicks {
+ 
+     private fun andSimilar(artist: ArtistCard, photos: Map<String, String>): TopPick? {
+         val radio = artist.page.radio ?: return null
+-        // No Apple photo of the artist, no card: the big circle is the card.
+-        val face = photos[artist.name] ?: return null
++        val face = photos[artist.name] ?: artist.page.thumbnailUrl?.takeIf { it.isNotBlank() } ?: return null
+         val related = artist.relatedNames
+             .mapNotNull { photos[it] }
+             // Two names can share one photo; one face per circle.
+@@ -457,7 +439,7 @@ object TopPicks {
+ 
+     private fun featured(artist: ArtistCard, photos: Map<String, String>): TopPick? {
+         val shuffle = artist.page.shuffle ?: artist.page.radio ?: return null
+-        val face = photos[artist.name] ?: return null
++        val face = photos[artist.name] ?: artist.page.thumbnailUrl?.takeIf { it.isNotBlank() } ?: return null
+         return TopPick(
+             kind = TopPickKind.FEATURED_ARTIST,
+             title = artist.name,
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
+index 601d109..2df257b 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
+@@ -667,6 +667,7 @@ fun RowMoreButton(
+             .hangIntoGutter(ROW_MORE_OUTSET)
+             .size(36.dp)
+             .menuAnchor()
++            .controlPress()
+             .clip(CircleShape)
+             .clickable(onClick = onClick),
+         contentAlignment = Alignment.Center,
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ControlFeedback.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ControlFeedback.kt
+new file mode 100644
+index 0000000..ca6276f
+--- /dev/null
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ControlFeedback.kt
+@@ -0,0 +1,22 @@
++package com.music.bitchord.ui.components
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.layer.GraphicsLayer
++
++/** Shared controls supply their existing background layer to the platform renderer. */
++interface ControlFeedback {
++    fun background(layer: GraphicsLayer): Modifier
++
++    @Composable
++    fun press(modifier: Modifier): Modifier
++}
++
++val LocalControlFeedback = staticCompositionLocalOf<ControlFeedback?> { null }
++
++@Composable
++fun Modifier.controlPress(enabled: Boolean = true): Modifier {
++    val renderer = LocalControlFeedback.current
++    return if (enabled && renderer != null) renderer.press(this) else this
++}
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/PillSegmentedControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/PillSegmentedControl.kt
+index d585e4f..641a127 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/PillSegmentedControl.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/PillSegmentedControl.kt
+@@ -167,6 +167,7 @@ fun PillSegmentedControl(
+                         modifier = Modifier
+                             .atX(starts[index])
+                             .width(with(density) { widths[index].toDp() })
++                            .controlPress(enabled && index !in disabled)
+                             .clickable(
+                                 enabled = enabled && index !in disabled,
+                                 interactionSource = null,
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsControlsGesture.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsControlsGesture.kt
+index 908ae80..fb1bc4e 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsControlsGesture.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsControlsGesture.kt
+@@ -12,7 +12,7 @@ import androidx.compose.ui.input.pointer.positionChange
+ import androidx.compose.ui.input.pointer.pointerInput
+ 
+ /**
+- * How far a finger may wander inside a lower-half tap and still be a tap, as a
++ * How far a finger may wander inside a tap on the lyrics and still be a tap, as a
+  * multiple of the platform's own slop.
+  *
+  * The list underneath starts scrolling at exactly one slop, and it consumes the
+@@ -23,7 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
+ private const val TAP_SLOP_FACTOR = 2.5f
+ 
+ /**
+- * Intercept a lower-half tap before a lyric row can seek; leave real drags to
++ * Intercept a tap on the lyrics before a lyric row can seek; leave real drags to
+  * the list.
+  *
+  * Runs on [PointerEventPass.Initial], which is what makes the disambiguation
+@@ -39,7 +39,7 @@ private const val TAP_SLOP_FACTOR = 2.5f
+  *
+  * A mouse is the exception. It has no wobble to absorb and nothing to scroll by
+  * dragging, and on the desktop the click on a line *is* the way to jump to it —
+- * intercepted, every click in the lower half while the controls were away did
++ * intercepted, every click while the controls were away did
+  * nothing visible, and lines only started seeking once the scrubber had been
+  * used. So a mouse click goes to the line, and only a click no row claimed
+  * brings the controls back.
+@@ -55,7 +55,6 @@ internal fun Modifier.revealLyricsControlsOnTap(
+         val tapSlop = viewConfiguration.touchSlop * TAP_SLOP_FACTOR
+         awaitEachGesture {
+             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+-            if (down.position.y < size.height / 2f) return@awaitEachGesture
+             if (down.type == PointerType.Mouse) {
+                 var claimed = down.isConsumed
+                 do {
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
+index 30acbc4..0f946b6 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
+@@ -447,9 +447,13 @@ private const val AUTOMIX_CANVAS_RETIRE_MS = 700
+ 
+ /** [image] filling this scope, centred and cropped as [ContentScale.Crop] would. */
+ /** Draws as usual, and keeps what it drew in [layer] for a still taken later. */
+-private fun Modifier.recordBackdrop(layer: GraphicsLayer): Modifier = drawWithContent {
+-    layer.record { this@drawWithContent.drawContent() }
+-    drawLayer(layer)
++@Composable
++private fun Modifier.recordBackdrop(layer: GraphicsLayer): Modifier {
++    val controls = com.music.bitchord.ui.components.LocalControlFeedback.current
++    return then(controls?.background(layer) ?: Modifier).drawWithContent {
++        layer.record { this@drawWithContent.drawContent() }
++        drawLayer(layer)
++    }
+ }
+ 
+ internal fun DrawScope.drawCropped(image: ImageBitmap, alpha: Float = 1f) {
+@@ -766,8 +770,6 @@ private val IN_PLACE_VIDEO_FULLSCREEN_MIN_SIDE = 600.dp
+ private fun videoFullscreenInPlace(windowWidth: Dp, windowHeight: Dp): Boolean =
+     minOf(windowWidth, windowHeight) >= IN_PLACE_VIDEO_FULLSCREEN_MIN_SIDE
+ 
+-/** How long the player stands under the lyrics untouched before standing down. */
+-private const val LYRICS_CONTROLS_IDLE_MS = 5_000L
+ /** Default Spotify Canvas delay before its optional automatic collapse. */
+ private const val SPOTIFY_CANVAS_CONTROLS_IDLE_MS = 5_000L
+ /** One shared travel time keeps the deck, credits and stats moving as a unit. */
+@@ -818,6 +820,7 @@ private fun playerDeckSlideOut() = slideOutVertically(
+ private fun SlidingPlayerDeck(
+     visible: Boolean,
+     reveal: Animatable<Float, AnimationVector1D>,
++    fadeWithSlide: Boolean,
+     modifier: Modifier = Modifier,
+     fadeIn: () -> Boolean = { false },
+     content: @Composable () -> Unit,
+@@ -867,7 +870,7 @@ private fun SlidingPlayerDeck(
+         Box(
+             modifier = modifier
+                 .graphicsLayer {
+-                    this.alpha = alpha.value
++                    this.alpha = alpha.value * if (fadeWithSlide) reveal.value.coerceIn(0f, 1f) else 1f
+                     // No buffer of its own to fade through: one would cut the
+                     // glyphs' blend off from the backdrop, and they would jump
+                     // brighter on the fade's last frame.
+@@ -1289,12 +1292,8 @@ fun NowPlayingScreen(
+     LaunchedEffect(lyricsOpen) { if (!lyricsOpen) lyricsScrolling = false }
+     LaunchedEffect(queueOpen) { if (!queueOpen) queueScrolling = false }
+     val panelScrolling = lyricsScrolling || queueScrolling
+-    var lyricsControlsOpen by remember {
+-        mutableStateOf(restoredPlayerScreen == LastPlayerScreen.LYRICS)
+-    }
++    var lyricsControlsOpen by remember { mutableStateOf(false) }
+     val karaokeFeature by PlayerSettings.karaokeFeature.collectAsStateWithLifecycle()
+-    // Each tap or slide on Karaoke's controls, which restarts the wait before they hide.
+-    var lyricsControlsTouches by remember { mutableIntStateOf(0) }
+     var queueControlsOpen by remember { mutableStateOf(true) }
+     var queuePaneMounted by remember { mutableStateOf(false) }
+     LaunchedEffect(queueSelection.active) {
+@@ -1321,12 +1320,9 @@ fun NowPlayingScreen(
+         // the queue can then dismiss it without this effect firing again.
+         if (queueOpen) queueControlsOpen = true
+     }
+-    // Change the panel and its controls in the same snapshot. Driving the
+-    // controls from a LaunchedEffect left one composed frame where lyrics were
+-    // open but the half-player was not, so every trip into lyrics briefly
+-    // started an exit animation and reversed it on the following frame.
++    // Switching both in one snapshot starts the existing slide on the first frame.
+     val openLyrics: () -> Unit = {
+-        lyricsControlsOpen = true
++        lyricsControlsOpen = false
+         lyricsOpen = true
+         queueOpen = false
+     }
+@@ -1561,31 +1557,6 @@ fun NowPlayingScreen(
+     )
+ 
+     val volume = rememberPlayerVolume()
+-    // Present when you arrive, out of the way once you are actually reading.
+-    //
+-    // The panel opens with the player under it so the scrubber and transport
+-    // are there to be reached, and this is the other half of that bargain: left
+-    // alone for [LYRICS_CONTROLS_IDLE_MS] it stands down and gives the words the
+-    // whole screen. Scrolling up brings it back and restarts the wait, since
+-    // that write to [lyricsControlsOpen] re-keys this effect.
+-    //
+-    // Never while a finger is on the scrubber or the volume bar: those are the
+-    // two controls that are *being used* while nothing else on screen moves,
+-    // and timing out underneath them would take the thing away mid-gesture.
+-    // Nor while Karaoke's mic is spinning: the wait starts once it is ready, so
+-    // the stem sliders are there to be reached when it is. Touching those
+-    // restarts it, as scrolling up does.
+-    val karaokeOn by PlayerSettings.karaokeEnabled.collectAsStateWithLifecycle()
+-    val karaokeStatus by PlayerSettings.karaokeStatus.collectAsStateWithLifecycle()
+-    val karaokePreparing = karaokeOn && karaokeStatus == KaraokeStatus.Preparing
+-    LaunchedEffect(
+-        lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging, karaokePreparing, lyricsControlsTouches,
+-    ) {
+-        if (lyricsOpen && lyricsControlsOpen && !scrub.scrubbing && !volume.dragging && !karaokePreparing) {
+-            delay(LYRICS_CONTROLS_IDLE_MS)
+-            lyricsControlsOpen = false
+-        }
+-    }
+     // How collapsed the sleeve is, whichever surface asked for it — one 420ms
+     // ease for the queue and the lyrics both.
+     val animatedCollapse = animateFloatAsState(
+@@ -4692,7 +4663,7 @@ fun NowPlayingScreen(
+                                 ) {
+                                     LyricsToggles(
+                                         lyricsTranslation, lyrics, karaokeFeature, left = false,
+-                                        enabled = translateShown, onKaraokeTouch = { lyricsControlsTouches++ },
++                                        enabled = translateShown,
+                                     )
+                                 }
+                             }
+@@ -4807,13 +4778,14 @@ fun NowPlayingScreen(
+                     SlidingPlayerDeck(
+                         // A pick owns the screen: the transport is hidden for as long
+                         // as it is on, and a scroll that would reveal it is refused
+-                        // (see [LyricsPanel]'s bottom-half tap), so nothing brings the
++                        // (see [LyricsPanel]'s reveal gesture), so nothing brings the
+                         // player back under somebody choosing lines.
+                         visible = !lyricPicker.picking &&
+                             (!lyricsOpen || lyricsControlsOpen) &&
+                             (!queueOpen || (queueControlsOpen && !queueSelection.active)) &&
+                             (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing),
+                         reveal = playerDeckReveal,
++                        fadeWithSlide = lyricsOpen,
+                         // Back to the main player from lyrics or the queue with the
+                         // deck stood down: the sleeve is about to come back out, so
+                         // the deck has to hold its full height from the first frame.
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
+index ea36d50..0e919c6 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
+@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.animation.shrinkVertically
+ import androidx.compose.animation.expandVertically
+ import dev.chrisbanes.haze.HazeState
++import com.music.bitchord.ui.components.controlPress
+ import com.music.bitchord.ui.components.liveMenuFrost
+ import com.music.bitchord.ui.components.MenuFrostDark
+ import com.music.bitchord.playback.PlaybackPosition
+@@ -1085,6 +1086,7 @@ private fun QueuePlaybackPill(
+     Box(
+         modifier = modifier
+             .height(48.dp)
++            .controlPress(enabled)
+             .alpha(if (enabled) 1f else 0.38f)
+             .clickable(
+                 interactionSource = interaction,
+@@ -1226,6 +1228,7 @@ internal fun CircleGlyph(
+     Box(
+         modifier = modifier
+             .size(34.dp)
++            .controlPress()
+             .clip(CircleShape)
+             .clickable(
+                 interactionSource = remember { MutableInteractionSource() },
+@@ -1348,6 +1351,7 @@ internal fun TransportGlyph(
+     Box(
+         modifier = Modifier
+             .size(touchSize)
++            .controlPress(enabled)
+             .then(
+                 if (skipMotion != null) Modifier.playerSkipPressCircle(
+                     motion = skipMotion,
+@@ -1668,6 +1672,7 @@ private fun PillSegment(
+         modifier = Modifier
+             .width(width)
+             .height(BOTTOM_ACTION_SIZE)
++            .controlPress(!loading)
+             // Round the highlight and both fades, not inside them — see [CircleGlyph].
+             .additiveChrome(chrome && !vibrant)
+             .background(if (highlighted) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+@@ -1889,6 +1894,7 @@ internal fun BottomGlyph(
+     Box(
+         modifier = Modifier
+             .size(BOTTOM_ACTION_SIZE)
++            .controlPress()
+             // Lit: a rounded tile with the glyph cut out of it, the
+             // artwork showing through. The glyph is drawn first and the tile over
+             // it with SrcOut, which keeps the tile only where the glyph is not.
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerLyrics.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerLyrics.kt
+index 0123813..8c6d8e1 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerLyrics.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerLyrics.kt
+@@ -1888,7 +1888,7 @@ internal fun LyricsPanel(
+     // While picking lines, the panel must not auto-scroll — the reader needs
+     // the list to stay put so they can tap the lines they want.
+     val browsing = browsingByDrag || picking
+-    val onBottomHalfTap: () -> Unit = {
++    val onLyricsTap: () -> Unit = {
+         // A pick has the whole panel to itself: the controls that a tap down
+         // there would pull back in are the player's transport, and it must not
+         // surface under somebody who is choosing lines.
+@@ -2060,7 +2060,7 @@ internal fun LyricsPanel(
+     }
+ 
+     if (lines.isEmpty()) {
+-        val empty = modifier.revealLyricsControlsOnTap(!controlsOpen, onBottomHalfTap)
++        val empty = modifier.revealLyricsControlsOnTap(!controlsOpen, onLyricsTap)
+         // "None" is a finding, and it is only worth reporting once the lookup
+         // has actually come back with it.
+         if (looking) {
+@@ -2087,7 +2087,7 @@ internal fun LyricsPanel(
+             // the list — and picking leaves them nothing at all: the gesture
+             // below takes taps at the initial pass, so while a pick is open it
+             // would swallow every choice before the row ever saw it.
+-            .revealLyricsControlsOnTap(!controlsOpen && !picking, onBottomHalfTap)
++            .revealLyricsControlsOnTap(!controlsOpen && !picking, onLyricsTap)
+             .fadingEdges(),
+         // Each row carries GLOW_ROOM of its own inset for the halo, so the
+         // list hands that much back — otherwise the lines would sit a glow's
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
+index 5cbcd49..1b94718 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
+@@ -107,22 +107,6 @@ import com.music.bitchord.ui.components.thumbnailBorder
+ import com.music.bitchord.ui.components.trackColumnWidth
+ import com.music.bitchord.ui.player.MeshGradientBackground
+ import com.music.bitchord.ui.player.MeshPalette
+-import com.music.bitchord.ui.components.CAP_BRIM_X
+-import com.music.bitchord.ui.components.CAP_BRIM_Y
+-import com.music.bitchord.ui.components.CAP_BRIM_WIDTH
+-import com.music.bitchord.ui.components.CAP_UNITS_H
+-import com.music.bitchord.ui.components.CAP_UNITS_W
+-import com.music.bitchord.ui.components.SantaCap
+-import com.music.bitchord.ui.components.Snowfall
+-import com.music.bitchord.ui.components.isHolidaySeason
+-import androidx.compose.animation.core.Animatable
+-import androidx.compose.animation.core.spring
+-import androidx.compose.foundation.interaction.MutableInteractionSource
+-import androidx.compose.runtime.rememberCoroutineScope
+-import androidx.compose.ui.graphics.TransformOrigin
+-import androidx.compose.ui.graphics.graphicsLayer
+-import kotlinx.coroutines.launch
+-
+ /** How far the Listen now heading and feed sit above the shared top inset. */
+ private val HOME_TITLE_LIFT = 28.dp
+ 
+@@ -204,23 +188,7 @@ fun HomeScreen(
+      * feed, which is YouTube's category page rather than the listener's Home.
+      */
+     homeLayout: HomeLayout = HomeLayout.Default,
+-    /**
+-     * Over the holidays the wordmark wears a Santa cap, and tapping it calls
+-     * this (the caller plays something festive) while snow falls over Home.
+-     * Null for no cap, whatever the date.
+-     */
+-    onSantaCapTap: (() -> Unit)? = null,
+ ) {
+-    // Read once: the season does not turn over while Home is on screen.
+-    val holiday = remember { isHolidaySeason() }
+-    // Each tap of the cap starts a fresh flurry.
+-    var snowBurst by remember { mutableIntStateOf(0) }
+-    val capTap: (() -> Unit)? = onSantaCapTap?.takeIf { holiday }?.let { tap ->
+-        {
+-            snowBurst++
+-            tap()
+-        }
+-    }
+     // YouTube's Listen again drawn as Speed dial, a grid at the head of Home
+     // (see [SpeedDialShelf]); off leaves the shelf as the feed's other rows are.
+     val speedDialOn by SpeedDialSetting.enabled.collectAsState()
+@@ -261,7 +229,7 @@ fun HomeScreen(
+             },
+         ) {
+             if (title != null) {
+-                item { HomeTitle(title, onSantaCapTap = capTap) }
++                item { HomeTitle() }
+             }
+             if (encoreCard != null) item(key = "encore-home") { encoreCard() }
+             if (!signedIn && onSignIn != null) {
+@@ -346,8 +314,6 @@ fun HomeScreen(
+             }
+         }
+     }
+-    // Over the feed; draws only, so taps and scrolls pass through it.
+-    Snowfall(snowBurst)
+     }
+ 
+     }
+@@ -700,123 +666,23 @@ fun CompactTrackRow(
+     }
+ }
+ 
+-/**
+- * Listen now's large heading, with the wordmark stacked above it.
+- *
+- * Only the home tab carries it — the top bar no longer shows the logo, so this
+- * is where the app's mark lives. Its height is taken from the heading's own
+- * font size rather than a fixed dp, so the two keep their proportion under the
+- * system font scale.
+- */
++// The glyph occupies about 3/4 of its square viewport. Keep the photo's
++// centre on that same axis until the pinned toolbar takes over.
++private val HomeLogoBox = 52.dp
++private val HomeLogoInset = 8.dp
++val HomeLogoCenterFromContent = HomeLogoInset + HomeLogoBox / 2 - HOME_TITLE_LIFT
++
+ @Composable
+-private fun HomeTitle(
+-    title: String,
+-    /** The Santa cap is worn, and this is its tap. Null for no cap. */
+-    onSantaCapTap: (() -> Unit)? = null,
+-    modifier: Modifier = Modifier,
+-) {
+-    val style = MaterialTheme.typography.displayLarge
+-    val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
+-    // The cap's brim rests along the wordmark's whole top stroke; the rest of
+-    // it rises above the mark, so the heading makes room for it.
+-    val capWidth = logoHeight * LOGO_ASPECT * (CAP_BRIM_TO_LOGO / CAP_BRIM_WIDTH)
+-    val capHeight = capWidth * (CAP_UNITS_H / CAP_UNITS_W)
+-    val capX = logoHeight * LOGO_ASPECT * CAP_ANCHOR_X - capWidth * CAP_BRIM_X
+-    val capY = logoHeight * CAP_ANCHOR_Y - capHeight * CAP_BRIM_Y
+-    val topPadding = if (onSantaCapTap != null) maxOf(8.dp, -capY + 4.dp) else 8.dp
+-    Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = topPadding, bottom = 8.dp)) {
+-        Row(
+-            modifier = Modifier.padding(bottom = 14.dp),
+-            verticalAlignment = Alignment.CenterVertically,
+-        ) {
+-            val scope = rememberCoroutineScope()
+-            val haptics = LocalHapticFeedback.current
+-            // A springy wobble on the cap's layer when it is tapped: only the
+-            // layer's rotation changes, nothing is recomposed or redrawn.
+-            val wobble = remember { Animatable(0f) }
+-            val capTap: (() -> Unit)? = onSantaCapTap?.let { tap ->
+-                {
+-                    if (HapticsSettings.enabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+-                    tap()
+-                    scope.launch {
+-                        wobble.snapTo(0f)
+-                        wobble.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 260f), initialVelocity = 420f)
+-                    }
+-                }
+-            }
+-            // Sized by the wordmark alone, so the cap, which is taller than
+-            // the mark, overflows it without moving anything in the row.
+-            Box(
+-                modifier = Modifier
+-                    .height(logoHeight)
+-                    .aspectRatio(LOGO_ASPECT)
+-                    .then(
+-                        if (capTap != null) {
+-                            Modifier.clickable(
+-                                interactionSource = remember { MutableInteractionSource() },
+-                                indication = null,
+-                                onClick = capTap,
+-                            )
+-                        } else {
+-                            Modifier
+-                        },
+-                    ),
+-            ) {
+-                Icon(
+-                    painter = painterResource(Res.drawable.ic_logo),
+-                    contentDescription = null,
+-                    tint = MaterialTheme.colorScheme.onBackground,
+-                    modifier = Modifier.fillMaxSize(),
+-                )
+-                if (capTap != null) {
+-                    val label = stringResource(Res.string.santa_cap_play)
+-                    SantaCap(
+-                        Modifier
+-                            .wrapContentSize(Alignment.TopStart, unbounded = true)
+-                            .offset(capX, capY)
+-                            .size(capWidth, capHeight)
+-                            .graphicsLayer {
+-                                rotationZ = CAP_TILT + wobble.value
+-                                transformOrigin = TransformOrigin(CAP_BRIM_X, CAP_BRIM_Y)
+-                            }
+-                            .clickable(
+-                                interactionSource = remember { MutableInteractionSource() },
+-                                indication = null,
+-                                onClickLabel = label,
+-                                onClick = capTap,
+-                            ),
+-                    )
+-                }
+-            }
+-        }
+-        // "Listen now" is hidden for now; the wordmark above stays.
+-        // Text(
+-        //     text = title,
+-        //     style = style,
+-        //     color = MaterialTheme.colorScheme.onBackground,
+-        // )
+-    }
++private fun HomeTitle() {
++    Icon(
++        painter = painterResource(Res.drawable.ic_logo),
++        contentDescription = null,
++        tint = MaterialTheme.colorScheme.onBackground,
++        modifier = Modifier.padding(start = PAGE_GUTTER, top = HomeLogoInset, bottom = 22.dp)
++            .size(HomeLogoBox),
++    )
+ }
+ 
+-/** The wordmark's height against the heading's font size. */
+-private const val LOGO_TO_FONT = 1.5f
+-
+-/** ic_logo's viewport, 730 x 484. */
+-private const val LOGO_ASPECT = 1f
+-
+-/** The Santa cap's brim against the wordmark's width: about as long as its top stroke. */
+-private const val CAP_BRIM_TO_LOGO = 0.66f
+-/**
+- * Where the brim's middle sits, as fractions of the mark: tipped as it is, its
+- * low left corner overhangs the top stroke's left end, clear of the stroke
+- * below, and its raised right end comes down onto the top stroke rather than
+- * leaving a hollow under it.
+- */
+-private const val CAP_ANCHOR_X = 0.52f
+-private const val CAP_ANCHOR_Y = 0.21f
+-/** Worn at a jaunty angle, tipped to the left. */
+-private const val CAP_TILT = -18f
+-
+ /** Home's section headings, big and bold as on Apple Music's Home. */
+ @Composable
+ private fun largeSectionTitleStyle(): TextStyle =

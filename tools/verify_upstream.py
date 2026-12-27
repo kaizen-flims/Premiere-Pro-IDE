@@ -38,6 +38,19 @@ require(app / "playback/smart/AutomixModels.kt", "/TeamBitChord/BitChord/release
 require(app / "playback/PlaybackService.kt", "syncKaraoke()", "SmartTrackBuffer.recordResolvedStream(")
 require(app / "ui/screens/SettingsSheet.kt", "KaraokeAlert.asking", "smartTrackBufferingTitle", "lockScreenPlayerTitle", "GlassEditor(")
 require(app / "ui/player/AndroidLyricsShareSheet.kt", "exportProgress = progress", "shareStyleBackdrop(localStyle")
-require(ui / "ui/screens/HomeScreen.kt", "capTap", "speed_dial", "encoreCard")
+require(ui / "ui/screens/HomeScreen.kt", "HomeLogoCenterFromContent", "speed_dial", "encoreCard")
 require("app/src/main/AndroidManifest.xml", ".ui.lockscreen.LockScreenActivity", ".PodiumAirApplication")
+require(app / "ui/components/IosMenu.kt", "transformOrigin = pivot", "menuPanel = true")
+require(app / "ui/components/ControlGlass.kt", "AppSettings.glassOptions", "style.refracts")
+require(app / "ui/MainViewModel.kt", "TopPicks.artistPicks(it.picks)")
+require(ui / "ui/player/NowPlayingScreen.kt", "fadeWithSlide = lyricsOpen", "SlidingPlayerDeck(")
+require(app / "ui/screens/SettingsSheet.kt", "output_precision", "automix", "preferUsbDac")
+for path, marker in (
+    (app / "ui/screens/SettingsSheet.kt", "AudioSuite("),
+    (Path("app/src/main/AndroidManifest.xml"), "android.permission.RECORD_AUDIO"),
+    (ui / "ui/screens/HomeScreen.kt", "SantaCap"),
+    (ui / "ui/player/NowPlayingScreen.kt", "LYRICS_CONTROLS_IDLE_MS"),
+):
+    if marker in (android / path).read_text():
+        raise SystemExit(f"Unexpected {marker} in {path}")
 print("Verified v1.12 Karaoke, buffering, lock screen, Home, lyric sharing and app identities.")
