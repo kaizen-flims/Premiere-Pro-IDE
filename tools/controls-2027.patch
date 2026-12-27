@@ -174,7 +174,7 @@ index 87bd13e..220a7c5 100644
                  // familiar names rotating behind fresher ones.
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt b/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt
 new file mode 100644
-index 0000000..57714d2
+index 0000000..59ab0b5
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt
 @@ -0,0 +1,174 @@
@@ -236,7 +236,7 @@ index 0000000..57714d2
 +    private var artwork by mutableStateOf<LayerBackdrop?>(null)
 +
 +    override fun background(layer: GraphicsLayer): Modifier = Modifier.onGloballyPositioned { coords ->
-+        val recording = artwork?.takeIf { it.graphicsLayer === layer } ?: LayerBackdrop(layer)
++        val recording = artwork?.takeIf { it.graphicsLayer === layer } ?: LayerBackdrop(layer) { drawContent() }
 +        recording.layerCoordinates = coords
 +        artwork = recording
 +    }
