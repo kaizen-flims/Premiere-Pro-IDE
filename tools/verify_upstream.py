@@ -40,12 +40,19 @@ require(app / "ui/screens/SettingsSheet.kt", "KaraokeAlert.asking", "smartTrackB
 require(app / "ui/player/AndroidLyricsShareSheet.kt", "exportProgress = progress", "shareStyleBackdrop(localStyle")
 require(ui / "ui/screens/HomeScreen.kt", "HomeLogoCenterFromContent", "speed_dial", "encoreCard")
 require("app/src/main/AndroidManifest.xml", ".ui.lockscreen.LockScreenActivity", ".PodiumAirApplication")
-require(app / "ui/components/IosMenu.kt", "transformOrigin = pivot", "menuPanel = true")
-require(app / "ui/components/ControlGlass.kt", "AppSettings.glassOptions", "style.refracts")
+require(app / "ui/components/IosMenu.kt", "geometry.bounds(f)", "menuPanel = true", "MenuMask(", "motion.step(open, dt)")
+require(app / "MainActivity.kt", "accountOrigin = avatarBounds", "anchor = accountOrigin")
+require(app / "ui/components/GlassDynamics.kt", "class MenuDynamics", "class ButtonDynamics")
+require("app/src/main/assets/licenses/liquid-glass.txt", "MIT License")
+require(app / "ui/components/ControlGlass.kt", "LocalRippleConfiguration provides null", "AppSettings.glassOptions", "style.refracts")
 require(app / "ui/MainViewModel.kt", "TopPicks.artistPicks(it.picks)")
 require(ui / "ui/player/NowPlayingScreen.kt", "fadeWithSlide = lyricsOpen", "SlidingPlayerDeck(")
 require(app / "ui/screens/SettingsSheet.kt", "output_precision", "automix", "preferUsbDac")
 for path, marker in (
+    (ui / "ui/player/PlayerControls.kt", "PressCircle("),
+    (ui / "ui/player/PlayerControls.kt", "ripple("),
+    (ui / "ui/player/PlayerSkipMotion.kt", "fun Modifier.playerPressCircle"),
+    (app / "ui/components/ControlGlass.kt", "drawOutline("),
     (app / "ui/screens/SettingsSheet.kt", "AudioSuite("),
     (Path("app/src/main/AndroidManifest.xml"), "android.permission.RECORD_AUDIO"),
     (ui / "ui/screens/HomeScreen.kt", "SantaCap"),

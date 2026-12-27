@@ -264,3 +264,10 @@ subprocess.run(
     cwd=project.parent, check=True,
 )
 print("Installed anchored menus, glass controls, lyrics motion and artist recommendations.")
+
+subprocess.run(
+    ["git", "apply", "--whitespace=error", "--directory=" + project.name,
+     str(root.parent / "tools/elastic-motion.patch")],
+    cwd=project.parent, check=True,
+)
+print("Installed spring-driven menus and ripple-free player controls.")
