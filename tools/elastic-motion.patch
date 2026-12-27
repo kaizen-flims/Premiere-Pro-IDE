@@ -533,7 +533,7 @@ index ad806cf..5342fce 100644
              .pressGlass()
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt b/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt
 new file mode 100644
-index 0000000..2318cb7
+index 0000000..1fae877
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt
 @@ -0,0 +1,167 @@
@@ -544,7 +544,7 @@ index 0000000..2318cb7
 +import kotlin.math.*
 +
 +/** Analytical step, including velocity on a reversal. All times are seconds. */
-+internal class GlassSpring(var x: Double = 0.0) {
++private class LiquidMotionSpring(var x: Double = 0.0) {
 +    var v = 0.0
 +        private set
 +
@@ -592,11 +592,11 @@ index 0000000..2318cb7
 +}
 +
 +internal class MenuDynamics {
-+    private val pace = GlassSpring()
-+    private val leading = GlassSpring()
-+    private val length = GlassSpring()
-+    private val across = GlassSpring()
-+    private val breadth = GlassSpring()
++    private val pace = LiquidMotionSpring()
++    private val leading = LiquidMotionSpring()
++    private val length = LiquidMotionSpring()
++    private val across = LiquidMotionSpring()
++    private val breadth = LiquidMotionSpring()
 +    private val springs = listOf(pace, leading, length, across, breadth)
 +    var frame = MenuFrame()
 +        private set
@@ -609,7 +609,7 @@ index 0000000..2318cb7
 +
 +    fun step(open: Boolean, dt: Double): Boolean {
 +        var moving = false
-+        fun advance(spring: GlassSpring, period: Double, bounce: Double) {
++        fun advance(spring: LiquidMotionSpring, period: Double, bounce: Double) {
 +            val live = if (open) spring.step(1.0, 2 * PI / period, 1.0 - bounce, dt)
 +                       else spring.step(0.0, 2 * PI / 0.56, 0.90, dt)
 +            moving = moving || live
@@ -675,9 +675,9 @@ index 0000000..2318cb7
 +
 +/** The stationary hit box is the reference frame. One CSS pixel corresponds to one dp. */
 +internal class ButtonDynamics {
-+    private val press = GlassSpring()
-+    private val dx = GlassSpring()
-+    private val dy = GlassSpring()
++    private val press = LiquidMotionSpring()
++    private val dx = LiquidMotionSpring()
++    private val dy = LiquidMotionSpring()
 +    var frame = ButtonFrame()
 +        private set
 +
@@ -685,7 +685,7 @@ index 0000000..2318cb7
 +        val span = max(w, h)
 +        val small = span <= 72
 +        val limit = if (small) 4 + 0.15 * span else min(10.0, 3 + 0.04 * span)
-+        fun pull(axis: GlassSpring, distance: Double): Boolean {
++        fun pull(axis: LiquidMotionSpring, distance: Double): Boolean {
 +            val target = if (!held) 0.0 else sign(distance) * limit * (1 - 1 / (abs(distance) * 0.55 / limit + 1))
 +            val period = if (held) 0.18 + span * 0.0005 else 0.50
 +            return axis.step(target, 2 * PI / period, if (held) 1.0 else 0.58, dt)
@@ -693,7 +693,7 @@ index 0000000..2318cb7
 +        val a = press.step(if (held) 1.0 else 0.0, 16.0, 0.60, dt)
 +        val b = pull(dx, x)
 +        val c = pull(dy, y)
-+        fun stretch(axis: GlassSpring, length: Double) = min(if (small) 0.2 else 0.12,
++        fun stretch(axis: LiquidMotionSpring, length: Double) = min(if (small) 0.2 else 0.12,
 +            0.5 * abs(axis.x) / length + 0.00007 * abs(axis.v))
 +        val kx = stretch(dx, w)
 +        val ky = stretch(dy, h)
