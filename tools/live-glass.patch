@@ -1,0 +1,1102 @@
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt b/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt
+index 8d32946..c33297c 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/ControlGlass.kt
+@@ -52,6 +52,10 @@ internal fun Modifier.dockHalo(shape: Shape, player: Boolean): Modifier {
+ internal class AndroidControlFeedback : ControlFeedback {
+     private var artwork by mutableStateOf<LayerBackdrop?>(null)
+ 
++    @Composable
++    override fun liquidSurfaces(): Boolean =
++        LocalLiquidGlassEnabled.current && isGlassSupported()
++
+     override fun background(layer: GraphicsLayer): Modifier = Modifier.onGloballyPositioned { coords ->
+         val recording = artwork?.takeIf { it.graphicsLayer === layer } ?: LayerBackdrop(layer) { drawContent() }
+         recording.layerCoordinates = coords
+@@ -135,13 +139,17 @@ internal fun Modifier.pressGlass(
+     LaunchedEffect(taps) {
+         running = true
+         var previous = 0L
++        var elapsed = 0.0
+         do {
+             val moving = withFrameNanos { now ->
+                 // Even down/up in the same display interval gets one sample of the press.
+                 val first = previous == 0L
+                 val dt = if (first) 1.0 / 60 else ((now - previous) / 1e9 / duration).coerceIn(0.0, 1.0 / 30)
+                 previous = now
+-                val active = motion.step(first || touch.held, touch.x, touch.y, touch.w, touch.h, dt)
++                // A quick star tap still gets a visible pickup on 90/120 Hz panels.
++                // The action itself is never delayed by this visual envelope.
++                val active = motion.step(elapsed < 0.052 || touch.held, touch.x, touch.y, touch.w, touch.h, dt)
++                elapsed += dt
+                 frame = motion.frame
+                 active
+             }
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt b/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt
+index 1fae877..e76fb40 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt
+@@ -49,7 +49,8 @@ internal data class MenuFrame(
+     val items: Double = 0.0,
+ ) {
+     val frost = smooth(0.0, 0.30, phase).toFloat()
+-    val zoom = (1.0 + 0.22 * (1.0 - ((phase - 0.45) / 0.55).coerceIn(0.0, 1.0)).pow(1.5)).toFloat()
++    // Glyphs resolve slightly behind the glass. Keep them isotropic.
++    val zoom = (0.91 + 0.09 * smooth(0.20, 0.99, phase)).toFloat()
+ }
+ 
+ internal class MenuDynamics {
+@@ -72,20 +73,23 @@ internal class MenuDynamics {
+         var moving = false
+         fun advance(spring: LiquidMotionSpring, period: Double, bounce: Double) {
+             val live = if (open) spring.step(1.0, 2 * PI / period, 1.0 - bounce, dt)
+-                       else spring.step(0.0, 2 * PI / 0.56, 0.90, dt)
++                       else spring.step(0.0, 2 * PI / 0.36, 0.93, dt)
+             moving = moving || live
+         }
+-        advance(pace, 0.94, 0.18)
+-        advance(leading, 0.43, 0.47)
+-        advance(length, 0.33, 0.0)
+-        advance(across, 0.54, 0.28)
+-        advance(breadth, 0.58, 0.20)
++        // In the 30 fps menu sequence the long edge leads, the sides
++        // swell around frame 9 and the lettering resolves during the catch.
++        // Use independent damped modes, keeping their velocities on reversal.
++        advance(pace, 0.55, 0.11)
++        advance(leading, 0.43, 0.31)
++        advance(length, 0.435, 0.31)
++        advance(across, 0.50, 0.33)
++        advance(breadth, 0.49, 0.42)
+         if (!open && pace.x <= 0.012 && abs(pace.v) <= 0.15) {
+             snap(false)
+             return false
+         }
+         val progress = pace.x.coerceIn(0.0, 1.0)
+-        val follow = smooth(0.30, 0.70, progress)
++        val follow = smooth(0.38, 0.88, progress)
+         val visible = if (open) follow else min(follow, max(0.0, frame.items - dt / 0.12))
+         frame = MenuFrame(progress, leading.x, length.x, across.x, breadth.x, visible)
+         return moving
+@@ -104,16 +108,14 @@ internal class MenuGeometry(
+     private val apartX = abs(startX - width / 2) >= (startWidth + width) / 2 - tolerance
+     private val vertical = if (apartX != apartY) apartY else
+         abs(0.5f - startY / height) >= abs(0.5f - startX / width)
+-    val originX = if (vertical) 0.5f else if (startX > width / 2) 1f else 0f
+-    val originY = if (!vertical) 0.5f else if (startY > height / 2) 1f else 0f
++    val originX = (startX / width).coerceIn(0f, 1f)
++    val originY = (startY / height).coerceIn(0f, 1f)
+ 
+     private fun axis(c0: Float, h0: Float, end: Float, edge: Double, size: Double): Pair<Float, Float> {
+-        val dh = end - h0
+-        val delta = end - c0
+-        val weight = min(1f, abs(delta) / max(1f, abs(dh)))
+-        val q = edge + (size - edge) * weight
+-        val half = max(0.5f, (h0 + dh * q).toFloat())
+-        val mid = c0 + delta * edge + weight * sign(delta) * dh * (edge - q)
++        // Interpolate the centre once. Applying the leading displacement
++        // a second time makes tall panels fly clear of their source.
++        val half = max(0.5f, (h0 + (end - h0) * size).toFloat())
++        val mid = c0 + (end - c0) * edge
+         return (mid - half).toFloat() to 2f * half
+     }
+ 
+@@ -125,7 +127,7 @@ internal class MenuGeometry(
+         val half = min(w, h) / 2
+         val r0 = min(startWidth, startHeight) / 2
+         val own = r0 + (min(finalRadius, half) - r0) * f.phase
+-        val r = min(half, (half + (own - half) * smooth(0.55, 0.85, f.phase)).toFloat())
++        val r = min(half, (half + (own - half) * smooth(0.22, 0.79, f.phase)).toFloat())
+         return Bounds(l, t, w, h, r)
+     }
+ }
+@@ -151,14 +153,14 @@ internal class ButtonDynamics {
+             val period = if (held) 0.18 + span * 0.0005 else 0.50
+             return axis.step(target, 2 * PI / period, if (held) 1.0 else 0.58, dt)
+         }
+-        val a = press.step(if (held) 1.0 else 0.0, 16.0, 0.60, dt)
++        val a = press.step(if (held) 1.0 else 0.0, if (held) 32.0 else 19.0, if (held) 0.84 else 0.58, dt)
+         val b = pull(dx, x)
+         val c = pull(dy, y)
+         fun stretch(axis: LiquidMotionSpring, length: Double) = min(if (small) 0.2 else 0.12,
+             0.5 * abs(axis.x) / length + 0.00007 * abs(axis.v))
+         val kx = stretch(dx, w)
+         val ky = stretch(dy, h)
+-        val scale = 1.0 + min(0.08, 12.0 / w) * press.x
++        val scale = 1.0 + min(if (small) 0.105 else 0.055, 11.0 / w) * press.x
+         frame = ButtonFrame(dx.x.toFloat(), dy.x.toFloat(),
+             (scale * (1 + kx) / sqrt(1 + ky)).toFloat(), (scale * (1 + ky) / sqrt(1 + kx)).toFloat(),
+             press.x.coerceIn(0.0, 1.0).toFloat())
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+index fbbf5cd..59a1ab1 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.vector.rememberVectorPainter
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.semantics.clearAndSetSemantics
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+@@ -127,7 +128,8 @@ fun GlassNavBar(
+     val compact = options.layout == DockLayout.Compact
+     val atTop = options.topDock && !preview
+     val contentColor = glassContentColor()
+-    val selectedColor = options.accent?.let { Color(it or 0xff000000.toInt()) } ?: contentColor
++    val selectedColor = options.accent?.let { Color(it or 0xff000000.toInt()) }
++        ?: if (contentColor == Color.Black) Color(0xFFD80D34) else Color(0xFFFF4964)
+     val restingColor = options.icons?.let { Color(it or 0xff000000.toInt()) } ?: contentColor
+     val unselectedColor = restingColor
+     val haptics = rememberHaptics()
+@@ -210,7 +212,8 @@ fun GlassNavBar(
+         colors = FloatingTabBarDefaults.colors(
+             backgroundColor = Color.Transparent,
+             accessoryBackgroundColor = Color.Transparent,
+-            indicatorColor = selectedColor.copy(alpha=options.lens.tint/100f),
++            // Neutral optical lift, independent of the foreground accent.
++            indicatorColor = contentColor.copy(alpha = options.lens.tint / 100f),
+         ),
+         // The per-shape halo is outside each clip, including the mini player.
+         elevations = FloatingTabBarDefaults.elevations(
+@@ -251,7 +254,6 @@ fun GlassNavBar(
+     ) {
+         tabs.forEachIndexed { index, tab ->
+             val isSelected = index == selectedIndex
+-            val tint = if (isSelected) selectedColor else unselectedColor
+             val onClick = {
+                 if (isSelected) {
+                     onActiveTabTap()
+@@ -281,23 +283,38 @@ fun GlassNavBar(
+                 }
+             }
+             val title = @Composable {
+-                if (!compact) Text(
+-                    text = tab.label,
+-                    style = tabLabelStyle(),
+-                    color = tint,
+-                    maxLines = 1,
+-                    overflow = TextOverflow.Ellipsis,
+-                    // The library's Tab stacks the glyph and the label
+-                    // with nothing between them; the plain bar spaces
+-                    // them, and this is where that gap goes.
+-                    modifier = Modifier.padding(top = TAB_ICON_LABEL_GAP),
+-                )
++                if (!compact) {
++                    val scan = LocalPillScanBounds.current
++                    val style = tabLabelStyle()
++                    Box(Modifier.padding(top = TAB_ICON_LABEL_GAP)) {
++                        Text(
++                            text = tab.label,
++                            style = style,
++                            color = if (scan == null && isSelected) selectedColor else unselectedColor,
++                            maxLines = 1,
++                            overflow = TextOverflow.Ellipsis,
++                        )
++                        // The lettering changes colour along the same moving
++                        // edge as the symbol. Expose the label only once.
++                        if (scan != null) Text(
++                            text = tab.label,
++                            style = style,
++                            color = selectedColor,
++                            maxLines = 1,
++                            overflow = TextOverflow.Ellipsis,
++                            modifier = Modifier.clearAndSetSemantics { }.pillScanOverlay(
++                                scan.copy(iconCenterYPx = (scan.pillTopPx + scan.pillBottomPx) * 0.5f,
++                                    iconScale = 1f),
++                            ),
++                        )
++                    }
++                }
+             }
+             if (index == standaloneIndex) {
+                 // Titled for the expanded bar, where it is the pill's last tab.
+-                standaloneTab(key = index, icon = icon, onClick = onClick, title = title)
++                standaloneTab(key = index, icon = icon, onClick = onClick, title = title, indication = null)
+             } else {
+-                tab(key = index, icon = icon, title = title, onClick = onClick)
++                tab(key = index, icon = icon, title = title, onClick = onClick, indication = null)
+             }
+         }
+     }
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
+index 215b866..1f297ac 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
+@@ -63,7 +63,6 @@ import androidx.compose.ui.draw.shadow
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.CompositingStrategy
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.graphics.graphicsLayer
+@@ -184,7 +183,7 @@ fun Modifier.iosMenuPanel(
+     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
+         // Thinner on a dark panel while its rows are blended, which takes them
+         // further into the colour behind; plain rows want the denser slab back.
+-        colors.fill.copy(alpha = if (!colors.dark) 0.72f else if (plain) 0.80f else 0.60f)
++        colors.fill.copy(alpha = if (!colors.dark) 0.68f else if (plain) 0.78f else 0.55f)
+     } else {
+         colors.fill
+     }
+@@ -247,7 +246,7 @@ private val MENU_BLUR = 24.dp
+ private const val MENU_BACKDROP_SCALE = 0.25f
+ 
+ /** The longest a menu waits for its frost's still before growing without it. */
+-private const val STILL_WAIT_MS = 150L
++private const val STILL_WAIT_MS = 34L
+ 
+ /** The break between groups: a hairline inset from the panel's edges, with air either side. */
+ @Composable
+@@ -507,7 +506,12 @@ fun <T : Any> IosMenuPopover(
+     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
+     val options by AppSettings.glassOptions.collectAsStateWithLifecycle()
+     val glassPanel = LocalLiquidGlassEnabled.current && isGlassSupported() && backdrop != null && !reducedBlur
+-    val scrim = Color.Black.copy(alpha = if (wide) 0.38f else if (dark) 0.30f else 0.14f)
++    val scrim = Color.Black.copy(alpha = when {
++        glassPanel -> if (wide) 0.16f else 0.055f
++        wide -> 0.38f
++        dark -> 0.30f
++        else -> 0.14f
++    })
+     val insets = WindowInsets.safeDrawing
+     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
+ 
+@@ -566,7 +570,6 @@ fun <T : Any> IosMenuPopover(
+         val panel = measurables[2].measure(
+             Constraints(minWidth = panelWidth, maxWidth = panelWidth, maxHeight = (bottom - top).coerceAtLeast(0)),
+         )
+-        val plate = measurables[1].measure(Constraints.fixed(panel.width, panel.height))
+         val anchorBounds = menuAnchor?.translate(-overlayOffset)
+         val right = anchorBounds?.right?.roundToInt() ?: (width - margin)
+         val panelX = (right - panel.width)
+@@ -592,38 +595,42 @@ fun <T : Any> IosMenuPopover(
+             0.5.dp.toPx(),
+         )
+         val elevation = if (!glassPanel || options.surfaces.shadow) 24.dp.toPx() else 0f
+-        val softness = if (reducedBlur) 0f else 8.dp.toPx()
++        val softness = if (reducedBlur) 0f else 5.dp.toPx()
++        // Resize only the empty optical surface. Its actual coordinates
++        // map the artwork 1:1 through the whole animation. Text wraps once.
++        val f = frame
++        val b = geometry.bounds(f)
++        val plateW = b.width.roundToInt().coerceAtLeast(1)
++        val plateH = b.height.roundToInt().coerceAtLeast(1)
++        val plate = measurables[1].measure(Constraints.fixed(plateW, plateH))
++        // Let the swell grow inwards when the trigger hugs a screen edge.
++        val x = (panelX + b.left).coerceIn(0f, (width - plateW).coerceAtLeast(0).toFloat()).roundToInt()
++        val y = (panelY + b.top).coerceIn(0f, (height - plateH).coerceAtLeast(0).toFloat()).roundToInt()
+         layout(width, height) {
+             scrimPlaceable.place(0, 0)
+-            plate.placeWithLayer(panelX, panelY) {
+-                val f = frame
+-                val b = geometry.bounds(f)
+-                transformOrigin = TransformOrigin(0f, 0f)
+-                translationX = b.left
+-                translationY = b.top
+-                scaleX = b.width / w
+-                scaleY = b.height / h
+-                // A round corner in window space, even when growing much faster on one axis.
+-                shape = MenuMask(0f, 0f, w, h, b.radius / scaleX, b.radius / scaleY)
++            plate.placeWithLayer(x, y) {
++                shape = MenuMask(0f, 0f, plateW.toFloat(), plateH.toFloat(), b.radius, b.radius)
+                 clip = true
+                 val opacity = if (reduceMotion) fade.value else f.frost
+                 alpha = opacity
+                 shadowElevation = elevation * opacity
+                 ambientShadowColor = Color.Black.copy(alpha = 0.30f)
+                 spotShadowColor = ambientShadowColor
+-                compositingStrategy = CompositingStrategy.Offscreen
+             }
+             panel.placeWithLayer(panelX, panelY) {
+-                val f = frame
+-                val b = geometry.bounds(f)
+                 val z = f.zoom
+                 transformOrigin = TransformOrigin(geometry.originX, geometry.originY)
+                 scaleX = z
+                 scaleY = z
+-                // Inverse of the list zoom. Clip the rows to the moving glass, never stretch type.
+-                val left = (b.left + geometry.originX * w * (z - 1f)) / z
+-                val topInset = (b.top + geometry.originY * h * (z - 1f)) / z
+-                shape = MenuMask(left, topInset, b.width / z, b.height / z, b.radius / z, b.radius / z)
++                // Track the glass centre until the last rebound. Invert
++                // this shift and the glyph zoom in the clip coordinates.
++                val dx = (x - panelX + (plateW - w) * 0.5f) * 0.34f
++                val dy = (y - panelY + (plateH - h) * 0.5f) * 0.34f
++                translationX = dx
++                translationY = dy
++                val left = (x - panelX - dx + geometry.originX * w * (z - 1f)) / z
++                val topInset = (y - panelY - dy + geometry.originY * h * (z - 1f)) / z
++                shape = MenuMask(left, topInset, plateW / z, plateH / z, b.radius / z, b.radius / z)
+                 clip = true
+                 alpha = if (reduceMotion) fade.value else f.items.toFloat()
+                 val blur = softness * (1f - alpha)
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt b/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
+index 9274780..e09195d 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
+@@ -229,7 +229,8 @@ fun Modifier.liquidGlass(
+     val resolutionScale = if (glassPerformance) FROST_RESOLUTION_SCALE else GLASS_RESOLUTION_SCALE
+     val blurRadiusDp = when {
+         glassPerformance -> FROST_BLUR_RADIUS_DP
+-        optics.finish.blurs && menuPanel -> optics.blur * 1.75f
++        optics.finish.blurs && menuPanel -> optics.blur * 2.25f
++        optics.finish.blurs && dockSurface -> optics.blur * 1.25f
+         optics.finish.blurs -> optics.blur.toFloat()
+         else -> 0f
+     }
+@@ -260,12 +261,18 @@ fun Modifier.liquidGlass(
+         backdrop = backdrop,
+         shape = { outline },
+         effects = {
+-            if (optics.vibrancy) colorControls(saturation = 1.5f)
++            if (optics.vibrancy) colorControls(saturation = if (menuPanel) 1.32f else 1.44f)
+             if (blurPx>0f) blur(blurPx)
+             if (optics.refracts && !glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
++                // EffectScope.size is already in the sampled layer's pixels.
++                // Keep the refractive band off the optical centre, especially
++                // on the smaller circles during the dock fold.
++                val span = size.minDimension
++                val band = minOf(lensHeightPx, span * if (menuPanel) 0.25f else 0.32f)
++                val bend = minOf(lensAmountPx, span * if (dockSurface) 0.23f else 0.21f)
+                 lens(
+-                    refractionHeight = lensHeightPx,
+-                    refractionAmount = lensAmountPx,
++                    refractionHeight = band,
++                    refractionAmount = bend,
+                     depthEffect = optics.depth,
+                     chromaticAberration = optics.spectrum,
+                 )
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
+index ffb5aa5..402d82f 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
+@@ -62,7 +62,12 @@ import androidx.compose.foundation.Indication
+ import androidx.compose.foundation.LocalIndication
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import androidx.compose.animation.BoundsTransform
++import androidx.compose.animation.core.spring
++import androidx.compose.animation.core.tween
++import androidx.compose.ui.MotionDurationScale
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+@@ -129,6 +134,12 @@ import com.music.bitchord.ui.haptics.rememberHaptics
+ import kotlin.math.roundToInt
+ 
+ /** Hoisted so the default is one stable lambda rather than a new one per call. */
++// The tab group, selected symbol, Search and player must use the same
++// clock so they separate into three pieces without a second cross-fade.
++private val DockFold = BoundsTransform { _, _ ->
++    if (AppSettings.reduceAnimation.value) snap() else spring(dampingRatio = 0.79f, stiffness = 285f)
++}
++
+ private val DefaultTabBarContentModifier: @Composable () -> Modifier = { Modifier }
+ 
+ internal data class PillScanBounds(
+@@ -239,10 +250,13 @@ fun FloatingTabBar(
+ 
+     val isAccessoryShared = inlineAccessory != null && expandedAccessory != null
+ 
++    val reduced by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+     SharedTransitionLayout(modifier = modifier) {
+         AnimatedContent(
+             targetState = scrollConnection.isInline,
+-            transitionSpec = { fadeIn() togetherWith fadeOut() },
++            transitionSpec = {
++                fadeIn(tween(if (reduced) 0 else 150)) togetherWith fadeOut(tween(if (reduced) 0 else 105))
++            },
+             contentAlignment = Alignment.BottomCenter
+         ) { isInline ->
+             if (isInline) {
+@@ -517,6 +531,7 @@ private fun SharedTransitionScope.InlineTab(
+     Box(
+         modifier = modifier
+             .sharedElement(
++                boundsTransform = DockFold,
+                 sharedContentState = rememberSharedContentState("tabGroup"),
+                 animatedVisibilityScope = animatedVisibilityScope,
+                 zIndexInOverlay = 1f
+@@ -546,6 +561,7 @@ private fun SharedTransitionScope.InlineTab(
+             icon = {
+                 Box(
+                     Modifier.sharedElement(
++                        boundsTransform = DockFold,
+                         sharedContentState = rememberSharedContentState("tab#${inlineTab.key}-icon"),
+                         animatedVisibilityScope = animatedVisibilityScope,
+                         zIndexInOverlay = 1f
+@@ -577,6 +593,7 @@ private fun SharedTransitionScope.InlineStandaloneTab(
+         isStandalone = true,
+         modifier = modifier
+             .sharedElement(
++                boundsTransform = DockFold,
+                 sharedContentState = rememberSharedContentState("standaloneTab"),
+                 animatedVisibilityScope = animatedVisibilityScope,
+                 zIndexInOverlay = 1f
+@@ -616,6 +633,7 @@ private fun SharedTransitionScope.InlineAccessory(
+                 .then(
+                     if (isAccessoryShared) {
+                         Modifier.sharedElement(
++                            boundsTransform = DockFold,
+                             sharedContentState = rememberSharedContentState("accessory"),
+                             animatedVisibilityScope = animatedVisibilityScope
+                         )
+@@ -742,6 +760,7 @@ private fun SharedTransitionScope.ExpandedAccessory(
+             .then(
+                 if (isAccessoryShared) {
+                     Modifier.sharedElement(
++                        boundsTransform = DockFold,
+                         sharedContentState = rememberSharedContentState("accessory"),
+                         animatedVisibilityScope = animatedVisibilityScope
+                     )
+@@ -783,7 +802,10 @@ private fun SharedTransitionScope.ExpandedTabs(
+     val inlineTab = scope.getInlineTab(selectedTabKey)
+     val selectedTabIndex = tabs.indexOfFirst { it.key == selectedTabKey }
+     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
+-    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
++    val userReducesMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
++    val coroutineScope = rememberCoroutineScope()
++    val reduceAnimation = userReducesMotion ||
++        (coroutineScope.coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) <= 0f
+     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+     val selectionSpec: AnimationSpec<Float> = if (reduceAnimation) {
+         snap()
+@@ -792,7 +814,6 @@ private fun SharedTransitionScope.ExpandedTabs(
+     }
+     val haptics = rememberHaptics()
+ 
+-    val coroutineScope = rememberCoroutineScope()
+     val pill = remember { GlassPillMotion(coroutineScope, selectedTabIndex.coerceAtLeast(0)) }
+     pill.reduceMotion = reduceAnimation
+     // The lens samples the recorded page, and "reduce dynamic blur" stops that
+@@ -826,6 +847,7 @@ private fun SharedTransitionScope.ExpandedTabs(
+     // and would otherwise keep the step from its first touch.
+     val currentTabStepPx by rememberUpdatedState(tabStepPx)
+     val currentIsRtl by rememberUpdatedState(isRtl)
++    val currentTabs by rememberUpdatedState(tabs)
+ 
+     // The pill rests in its tab's cell and lifts to stand [PILL_GROW_HEIGHT]
+     // taller than the whole bar, keeping the cell's proportions as it grows.
+@@ -855,7 +877,8 @@ private fun SharedTransitionScope.ExpandedTabs(
+     val livePillRight = livePillCenter.x + livePillSize.width / 2f
+     val livePillBottom = livePillCenter.y + livePillSize.height / 2f
+     val scanIconSizePx = with(density) { TAB_ICON_SIZE.toPx() }
+-    val scanIconCenterYPx = padTopPx + scanIconSizePx / 2f
++    val scanIconCenterYPx = with(density) { sizes.tabExpandedContentPadding.calculateTopPadding().toPx() } +
++        scanIconSizePx / 2f
+ 
+     LaunchedEffect(selectedTabIndex) {
+         if (selectedTabIndex >= 0) {
+@@ -875,6 +898,7 @@ private fun SharedTransitionScope.ExpandedTabs(
+     Box(
+         modifier = modifier
+             .sharedElement(
++                boundsTransform = DockFold,
+                 sharedContentState = rememberSharedContentState("tabGroup"),
+                 animatedVisibilityScope = animatedVisibilityScope,
+                 zIndexInOverlay = 1f
+@@ -917,54 +941,62 @@ private fun SharedTransitionScope.ExpandedTabs(
+                         .onSizeChanged { rowSize = it }
+                         .layerBackdrop(tabRow)
+                         .pointerInput(Unit) {
+-                            var totalDrag = 0f
+-                            var dragStartIndex = currentSelectedTabIndex
+-                            var direction = 1f
+-                            var step = 0f
+-                            // Decided per drag, not once for the coroutine: on the
+-                            // standalone tab there is no pill in this row to pick up,
+-                            // but that is no reason to stop listening for good.
+-                            var holding = false
+-                            detectHorizontalDragGestures(
+-                                onDragStart = {
+-                                    step = currentTabStepPx
+-                                    holding = currentSelectedTabIndex >= 0 && step > 0f
+-                                    if (!holding) return@detectHorizontalDragGestures
+-                                    // In tab order, whichever way the row runs.
+-                                    direction = if (currentIsRtl) -1f else 1f
+-                                    totalDrag = 0f
+-                                    dragStartIndex = currentSelectedTabIndex
+-                                    pill.startDrag()
+-                                },
+-                                onDragCancel = {
+-                                    if (holding) pill.release(currentSelectedTabIndex)
+-                                    holding = false
+-                                },
+-                                onDragEnd = {
+-                                    if (!holding) return@detectHorizontalDragGestures
+-                                    holding = false
+-                                    val absoluteIndexFloat = (dragStartIndex + totalDrag / step)
+-                                        .coerceIn(0f, tabs.lastIndex.toFloat())
+-                                    val newIndex = absoluteIndexFloat.roundToInt()
+-                                    pill.release(newIndex)
+-                                    if (newIndex != currentSelectedTabIndex) {
+-                                        tabs[newIndex].onClick()
+-                                    }
+-                                },
+-                                onHorizontalDrag = { _, delta ->
+-                                    if (!holding) return@detectHorizontalDragGestures
+-                                    totalDrag += delta * direction
+-                                    val absoluteIndexFloat = (dragStartIndex + totalDrag / step)
+-                                        .coerceIn(0f, tabs.lastIndex.toFloat())
+-                                    pill.dragTo(absoluteIndexFloat)
+-
+-                                    val approximateTab = absoluteIndexFloat.roundToInt()
+-                                    if (approximateTab != lastHapticTab) {
+-                                        haptics.play(Haptic.Tick)
+-                                        lastHapticTab = approximateTab
++                            awaitEachGesture {
++                                val down = awaitFirstDown(requireUnconsumed = false)
++                                val step = currentTabStepPx
++                                val limit = currentTabs.lastIndex
++                                val selected = currentSelectedTabIndex
++                                if (selected !in 0..limit || step <= 0f) return@awaitEachGesture
++                                fun indexAt(x: Float): Float {
++                                    val distance = if (currentIsRtl) size.width - x else x
++                                    return (distance - (size.width - step * limit) * 0.5f) / step
++                                }
++                                val start = indexAt(down.position.x)
++                                var held = start.roundToInt() == selected
++                                var dragging = false
++                                var target = selected
++                                lastHapticTab = selected
++                                if (held) pill.startDrag()
++                                try {
++                                    while (true) {
++                                        val event = awaitPointerEvent()
++                                        val point = event.changes.singleOrNull { it.id == down.id } ?: break
++                                        if (event.changes.size > 1) break
++                                        if (!point.pressed) {
++                                            if (dragging) {
++                                                point.consume()
++                                                pill.release(target)
++                                                held = false
++                                                if (target != currentSelectedTabIndex) currentTabs.getOrNull(target)?.onClick?.invoke()
++                                            }
++                                            break
++                                        }
++                                        val shift = point.position - down.position
++                                        if (!dragging) {
++                                            if (point.isConsumed || kotlin.math.abs(shift.y) > viewConfiguration.touchSlop &&
++                                                kotlin.math.abs(shift.y) > kotlin.math.abs(shift.x)) break
++                                            if (kotlin.math.abs(shift.x) <= viewConfiguration.touchSlop) continue
++                                            dragging = true
++                                            if (!held) pill.startDrag()
++                                            held = true
++                                        }
++                                        point.consume()
++                                        // Use the finger's absolute position. A drag can start
++                                        // on any cell, not just the currently selected one.
++                                        val raw = indexAt(point.position.x)
++                                        val cell = raw.coerceIn(0f, limit.toFloat())
++                                        val over = raw - cell
++                                        pill.dragTo(cell + over / (4f + 8f * kotlin.math.abs(over)))
++                                        target = cell.roundToInt()
++                                        if (target != lastHapticTab) {
++                                            haptics.play(Haptic.Tick)
++                                            lastHapticTab = target
++                                        }
+                                     }
++                                } finally {
++                                    if (held) pill.release(currentSelectedTabIndex.coerceIn(0, limit))
+                                 }
+-                            )
++                            }
+                         }
+                 ) {
+                     tabs.forEachIndexed { tabIndex, tab ->
+@@ -995,6 +1027,7 @@ private fun SharedTransitionScope.ExpandedTabs(
+                                 Box(
+                                     modifier = (if (tab.key == inlineTab?.key) {
+                                         Modifier.sharedElement(
++                                            boundsTransform = DockFold,
+                                             sharedContentState = rememberSharedContentState("tab#${tab.key}-icon"),
+                                             animatedVisibilityScope = animatedVisibilityScope,
+                                             zIndexInOverlay = 1f
+@@ -1021,7 +1054,9 @@ private fun SharedTransitionScope.ExpandedTabs(
+                                         animatedVisibilityScope = animatedVisibilityScope
+                                     )
+                                 ) {
+-                                    tab.title()
++                                    CompositionLocalProvider(LocalPillScanBounds provides scanBounds) {
++                                        tab.title()
++                                    }
+                                 }
+                             },
+                             isInline = false,
+@@ -1078,6 +1113,7 @@ private fun SharedTransitionScope.ExpandedStandaloneTab(
+         isStandalone = true,
+         modifier = modifier
+             .sharedElement(
++                boundsTransform = DockFold,
+                 sharedContentState = rememberSharedContentState("standaloneTab"),
+                 animatedVisibilityScope = animatedVisibilityScope,
+                 zIndexInOverlay = 1f
+@@ -1156,9 +1192,10 @@ private fun Modifier.animateEnterExitTab(
+     animatedVisibilityScope: AnimatedVisibilityScope
+ ): Modifier = with(sharedTransitionScope) {
+     with(animatedVisibilityScope) {
+-        val enterStartFraction = 0.5f
+-        val enterEndFraction = 0.8f
+-        val durationMs = 150
++        val enterStartFraction = 0.30f
++        val enterEndFraction = 0.96f
++        val reduce by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
++        val durationMs = if (reduce) 1 else 235
+ 
+         val animatedAlpha by transition.animateFloat(
+             transitionSpec = {
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt
+index 68e829c..edc8c8f 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt
+@@ -51,6 +51,7 @@ import kotlin.math.abs
+ import kotlin.math.exp
+ import kotlin.math.roundToInt
+ import kotlin.math.sign
++import kotlin.math.sqrt
+ 
+ /** How much taller than the bar the pill stands while it is lifted. */
+ internal val PILL_GROW_HEIGHT = 9.dp
+@@ -67,11 +68,8 @@ internal val PILL_GROW_HEIGHT = 9.dp
+  * its resting size and coming back. A drag is the same lift held open by a
+  * finger.
+  *
+- * Along the way the pill's drawn position is sampled every frame and
+- * differentiated twice: it stretches wide and flat as it launches, squashes
+- * narrow and tall as it brakes, and is undeformed at constant speed. A travel
+- * keeps one sense of that deformation for the whole trip, keyed to where it is
+- * going; a finger keeps the raw force.
++ * Speed lengthens the moving lens; braking briefly compresses it.
++ * Its centre and the icon reveal use the same position on every frame.
+  *
+  * The glass is a third, much faster spring, so the pill reads as glass almost
+  * as soon as it is touched, and sheds it ([glassPresence]) from the landing
+@@ -102,7 +100,7 @@ internal class GlassPillMotion(
+     var material by mutableFloatStateOf(0f)
+         private set
+ 
+-    /** Acceleration squash: width scales by `1 + this`, height by `1 - this`. */
++    /** Signed stretch with a short compression as the lens brakes. */
+     var deviation by mutableFloatStateOf(0f)
+         private set
+ 
+@@ -145,8 +143,7 @@ internal class GlassPillMotion(
+     private var dragTarget = 0.0
+     private var dragFollow = 0.0
+ 
+-    private var travelSign = 0.0
+-    private var travelSignEased = 0.0
++    private var dragSpeed = 0.0
+     private var handover = 1.0
+     private var squash = 0.0
+     private val squashModel = PillSquashModel()
+@@ -166,7 +163,6 @@ internal class GlassPillMotion(
+         // Retarget from wherever the pill is; the spring keeps its velocity.
+         travelFrom = travelPos
+         travelTarget = next.toDouble()
+-        travelSign = signOfTravel(travelTarget - travelFrom)
+         isFlat = false
+         start()
+     }
+@@ -187,8 +183,7 @@ internal class GlassPillMotion(
+         handover = 1.0
+         squash = 0.0
+         squashModel.stop()
+-        travelSign = 0.0
+-        travelSignEased = 0.0
++        dragSpeed = 0.0
+         publish()
+         isFlat = true
+     }
+@@ -199,7 +194,7 @@ internal class GlassPillMotion(
+         travelActive = false
+         lifted = !reduceMotion
+         // The hand takes the deformation back off the travel.
+-        travelSign = 0.0
++        dragSpeed = 0.0
+         dragFollow = travelPos
+         dragTarget = travelPos
+         travelVel = 0.0
+@@ -227,10 +222,11 @@ internal class GlassPillMotion(
+         }
+         travelActive = true
+         travelPos = from
+-        travelVel = 0.0
++        // Carry momentum into a snap only when it points towards the chosen cell.
++        val gap = next - from
++        travelVel = if (gap * dragSpeed > 0.0) sign(gap) * minOf(abs(dragSpeed), abs(gap) * 12.0) else 0.0
+         travelFrom = from
+         travelTarget = next.toDouble()
+-        travelSign = signOfTravel(travelTarget - travelFrom)
+         start()
+     }
+ 
+@@ -242,9 +238,9 @@ internal class GlassPillMotion(
+             try {
+                 while (true) {
+                     val now = withFrameNanos { it }
+-                    val dt = if (last < 0) 0.0 else (now - last) / 1e9
++                    val dt = if (last < 0) 0.0 else ((now - last) / 1e9).coerceIn(0.0, 0.064)
+                     last = now
+-                    if (!tick(dt, now / 1e9)) break
++                    if (!tick(dt)) break
+                 }
+             } finally {
+                 running = false
+@@ -253,7 +249,7 @@ internal class GlassPillMotion(
+     }
+ 
+     /** One frame of everything. False once all of it has settled. */
+-    private fun tick(dt: Double, now: Double): Boolean {
++    private fun tick(dt: Double): Boolean {
+         // 1) Travel.
+         var travelSettled = true
+         if (travelActive) {
+@@ -269,11 +265,13 @@ internal class GlassPillMotion(
+ 
+         // 2) Under a finger, chase it smoothly.
+         if (dragging) {
++            val previous = dragFollow
+             dragFollow += if (reduceMotion) {
+                 dragTarget - dragFollow
+             } else {
+                 (dragTarget - dragFollow) * (1 - exp(-dt / FOLLOW_TAU))
+             }
++            if (dt > 0.0) dragSpeed = (dragFollow - previous) / dt
+         }
+ 
+         // 3) The lift, held for the journey and released on landing.
+@@ -299,19 +297,11 @@ internal class GlassPillMotion(
+ 
+         // 5) Sample the pill where it is drawn this frame.
+         val frac = if (dragging) dragFollow else travelPos
+-        if (stepDp > 0f) {
++        if (stepDp > 0f && !reduceMotion) {
+             if (!squashModel.isTracking) squashModel.start()
+-            squash = squashModel.track(frac * stepDp, now, dt)
+-            if (travelSignEased == 0.0) {
+-                travelSignEased = travelSign
+-            } else if (travelSignEased != travelSign) {
+-                travelSignEased += (travelSign - travelSignEased) * (1 - exp(-dt / SIGN_TAU))
+-                if (abs(travelSign - travelSignEased) < 0.01) travelSignEased = travelSign
+-            }
+-            // Keep the force's magnitude and take its sign from the direction
+-            // of travel, so a trip deforms one way the whole way.
+-            val key = travelSignEased
+-            if (key != 0.0) squash = squash * (1 - abs(key)) - key * abs(squash)
++            squash = squashModel.track(frac * stepDp, dt)
++        } else {
++            squash = 0.0
+         }
+ 
+         // 6) The hand-off rides the same landing as the deflation.
+@@ -325,8 +315,7 @@ internal class GlassPillMotion(
+         if (settled) {
+             squashModel.stop()
+             squash = 0.0
+-            travelSign = 0.0
+-            travelSignEased = 0.0
++            dragSpeed = 0.0
+         }
+         publish()
+         isFlat = settled
+@@ -348,18 +337,18 @@ internal class GlassPillMotion(
+         return (1 - abs(travelTarget - travelPos) / span).coerceIn(0.0, 1.0)
+     }
+ 
+-    private fun signOfTravel(span: Double): Double = if (abs(span) < 1e-6) 0.0 else sign(span)
+-
+     /** The size the pill is drawn at this frame, between [rest] and [lifted]. */
+     fun liveSize(rest: Size, lifted: Size): Size {
+         val w = rest.width + (lifted.width - rest.width) * liftX
+         val h = rest.height + (lifted.height - rest.height) * liftY
+-        return Size(w * (1 + deviation), h * (1 - deviation))
++        // The liquid stretches along the horizontal axis in BOTH directions.
++        val stretch = 1f + deviation
++        return Size(w * stretch, h / sqrt(stretch))
+     }
+ 
+     private companion object {
+-        const val TRAVEL_STIFFNESS = 280.0
+-        const val TRAVEL_DAMPING = 31.4
++        const val TRAVEL_STIFFNESS = 310.0
++        const val TRAVEL_DAMPING = 27.0
+ 
+         /** Damping ratio 0.6 across, 0.7 down, so width overshoots a shade further. */
+         const val LIFT_STIFFNESS = 250.0
+@@ -370,11 +359,10 @@ internal class GlassPillMotion(
+         const val MATERIAL_STIFFNESS = 1000.0
+         const val MATERIAL_DAMPING = 63.3
+ 
+-        const val HANDOVER_START = 0.92
+-        const val HANDOVER_TAU = 0.09
+-        const val GLASS_RETURN_TAU = 0.05
+-        const val FOLLOW_TAU = 0.05
+-        const val SIGN_TAU = 0.25
++        const val HANDOVER_START = 0.945
++        const val HANDOVER_TAU = 0.068
++        const val GLASS_RETURN_TAU = 0.036
++        const val FOLLOW_TAU = 0.024
+ 
+         /** Semi-implicit Euler in 1/240 s substeps, so a long frame cannot blow it up. */
+         fun springStep(
+@@ -414,69 +402,38 @@ internal class GlassPillMotion(
+ }
+ 
+ /**
+- * Acceleration to deformation: the pill's position over a short window,
+- * differentiated twice and averaged, scaled and clamped, then eased so a
+- * single noisy frame cannot flick it. Tuned in dp/s².
++ * Filter velocity and its rate of change in dp/s. No sample history or
++ * per-frame lists. A reversal stretches the new leading edge immediately.
+  */
+ private class PillSquashModel {
+-    private val history = ArrayList<Pair<Double, Double>>()
+     var isTracking = false
+         private set
++    private var previous = Double.NaN
++    private var speed = 0.0
+     private var value = 0.0
+ 
+     fun start() {
+-        history.clear()
++        previous = Double.NaN
++        speed = 0.0
+         value = 0.0
+         isTracking = true
+     }
+ 
+-    fun stop() {
+-        isTracking = false
+-        history.clear()
+-        value = 0.0
+-    }
+-
+-    fun track(x: Double, now: Double, dt: Double): Double {
+-        if (!isTracking) return value
+-        history.add(x to now)
+-        val cutoff = now - SAMPLE_WINDOW
+-        history.removeAll { it.second < cutoff }
+-        val raw = (averageAcceleration() * SENSITIVITY).coerceIn(-MAX_DEFORMATION, MAX_DEFORMATION)
+-        val ease = (dt / RESPONSE_TIME).coerceIn(0.0, 1.0)
+-        value += (raw - value) * ease
+-        return value
+-    }
++    fun stop() { isTracking = false }
+ 
+-    private fun averageAcceleration(): Double {
+-        if (history.size < 3) return 0.0
+-        val velocities = ArrayList<Pair<Double, Double>>(history.size)
+-        for (i in 1 until history.size) {
+-            val dt = history[i].second - history[i - 1].second
+-            if (dt <= 0) continue
+-            velocities.add(
+-                (history[i].first - history[i - 1].first) / dt to
+-                    (history[i].second + history[i - 1].second) / 2,
+-            )
++    fun track(x: Double, dt: Double): Double {
++        if (previous.isNaN() || dt <= 0.0) {
++            previous = x
++            return value
+         }
+-        if (velocities.size < 2) return 0.0
+-        var total = 0.0
+-        var count = 0
+-        for (i in 1 until velocities.size) {
+-            val dt = velocities[i].second - velocities[i - 1].second
+-            if (dt <= 0) continue
+-            total += (velocities[i].first - velocities[i - 1].first) / dt
+-            count++
+-        }
+-        return if (count == 0) 0.0 else total / count
+-    }
+-
+-    private companion object {
+-        const val SAMPLE_WINDOW = 0.3
+-        const val SENSITIVITY = 0.00007
+-
+-        /** ±12 %: the pill travels inside the bar, and more would climb out of it. */
+-        const val MAX_DEFORMATION = 0.12
+-        const val RESPONSE_TIME = 0.18
++        val velocity = ((x - previous) / dt).coerceIn(-2200.0, 2200.0)
++        previous = x
++        val prior = speed
++        speed += (velocity - speed) * (1 - exp(-dt / 0.030))
++        val braking = ((abs(prior) - abs(speed)) / dt).coerceAtLeast(0.0)
++        val target = (abs(speed) / 7100.0 - braking / 230000.0).coerceIn(-0.055, 0.125)
++        value += (target - value) * (1 - exp(-dt / 0.038))
++        return value
+     }
+ }
+ 
+@@ -539,7 +496,7 @@ internal fun GlassSelectionPill(
+     val active = !glassPerformance && o.refracts && Build.VERSION.SDK_INT >= 33
+     val backdrop = remember(page,barGlass,tabRow,fillColor,glassPerformance,options,active,motion) {
+         SelectionPillBackdrop(page,barGlass,tabRow,!active || options.bendBar,!active || options.bendIcons) {
+-            if (glassPerformance) fillColor
++            if (!active) fillColor
+             else fillColor.copy(alpha = fillColor.alpha * (1f - motion.material))
+         }
+     }
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ControlFeedback.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ControlFeedback.kt
+index 863846c..9a5b32f 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ControlFeedback.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ControlFeedback.kt
+@@ -9,6 +9,9 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
+ interface ControlFeedback {
+     fun background(layer: GraphicsLayer): Modifier
+ 
++    @Composable
++    fun liquidSurfaces(): Boolean = false
++
+     @Composable
+     fun press(modifier: Modifier, bareSymbol: Boolean): Modifier
+ }
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/AudioOutputSheet.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/AudioOutputSheet.kt
+index 9276d45..262cd47 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/AudioOutputSheet.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/AudioOutputSheet.kt
+@@ -99,6 +99,7 @@ internal fun AudioOutputSheet(
+     LaunchedEffect(Unit) { PlayerPlatform.host.refreshWatchOutput() }
+ 
+     PlayerDrawer(
++        outputPicker = true,
+         hazeState = hazeState,
+         title = stringResource(Res.string.audio_output),
+         onDismiss = onDismiss,
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
+index 0f946b6..7019daf 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
+@@ -2014,7 +2014,13 @@ fun NowPlayingScreen(
+                 onDismiss = { showVideoQuality = false },
+             )
+         }
+-        if (showAudioOutput) {
++        // Retain the overlay through the fade, including back and outside taps.
++        // The drawer itself owns entry and the drag-to-dismiss gesture.
++        AnimatedVisibility(
++            visible = showAudioOutput,
++            enter = androidx.compose.animation.EnterTransition.None,
++            exit = fadeOut(tween(if (reduceAnimation) 0 else 155)),
++        ) {
+             AudioOutputSheet(
+                 hazeState = playerHaze,
+                 accountName = accountName,
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt
+index 40214b1..9ed91d0 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt
+@@ -1,6 +1,14 @@
+ package com.music.bitchord.ui.player
+ 
+ import androidx.compose.animation.AnimatedVisibility
++import androidx.compose.animation.EnterTransition
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.scaleIn
++import androidx.compose.foundation.border
++import androidx.compose.ui.graphics.RectangleShape
++import androidx.compose.ui.graphics.TransformOrigin
++import androidx.compose.ui.graphics.graphicsLayer
++import com.music.bitchord.ui.components.LocalControlFeedback
+ import androidx.compose.animation.core.FastOutSlowInEasing
+ import androidx.compose.animation.core.Spring
+ import androidx.compose.animation.core.animateFloatAsState
+@@ -108,6 +116,7 @@ fun PlayerDrawer(
+      * share — asks for more so they are on screen without a scroll.
+      */
+     maxHeight: Dp = 560.dp,
++    outputPicker: Boolean = false,
+     content: @Composable ColumnScope.() -> Unit,
+ ) {
+ 
+@@ -126,7 +135,24 @@ fun PlayerDrawer(
+ 
+     // Flipped on the first composition so the drawer travels up from the edge
+     // instead of appearing over the player fully formed.
++    val liquid = LocalControlFeedback.current?.liquidSurfaces() == true
++    val reduce by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
++    val reduceBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
++    val floats = liquid && outputPicker
++    val surface = if (floats) RoundedCornerShape(32.dp) else DRAWER_SHAPE
+     var shown by remember { mutableStateOf(false) }
++    val shade = animateFloatAsState(
++        targetValue = if (shown) scrimAlpha else 0f,
++        animationSpec = tween(if (reduce) 0 else 135),
++        label = "drawerBackdrop",
++    )
++    val frost = LocalPlayerFrost.current
++    val shadeModifier = when {
++        floats && !reduceBlur && frost != null -> with(frost) {
++            Modifier.frostPanel(RectangleShape, Color.Black.copy(alpha = 0.13f))
++        }
++        else -> Modifier.background(if (liquid) Color.Black.copy(alpha = 0.24f) else SCRIM_COLOR)
++    }
+     LaunchedEffect(Unit) { shown = true }
+ 
+     // The drawer's rows scroll, and that scroll takes the finger before the
+@@ -183,18 +209,32 @@ fun PlayerDrawer(
+         modifier = modifier
+             .fillMaxSize()
+             .containSheetGestures()
+-            .background(SCRIM_COLOR.copy(alpha = SCRIM_COLOR.alpha * scrimAlpha))
+             .clickable(
+                 indication = null,
+                 interactionSource = remember { MutableInteractionSource() },
+                 onClick = onDismiss,
+             ),
+-        contentAlignment = Alignment.BottomCenter,
++        contentAlignment = if (floats) Alignment.Center else Alignment.BottomCenter,
+     ) {
++        // The output picker is a floating sheet over the softly defocused
++        // player. Other drawers keep their lower, edge-attached presentation.
++        Box(Modifier.fillMaxSize().graphicsLayer { alpha = shade.value }.then(shadeModifier))
+         AnimatedVisibility(
+             visible = shown,
+-            enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
++            enter = when {
++                reduce -> EnterTransition.None
++                floats -> fadeIn(tween(115, delayMillis = 40)) +
++                    scaleIn(
++                        initialScale = 0.54f,
++                        transformOrigin = TransformOrigin(0.5f, 0.93f),
++                        animationSpec = spring(dampingRatio = 0.63f, stiffness = 265f),
++                    ) + slideInVertically(spring(dampingRatio = 0.74f, stiffness = 260f)) { it / 2 }
++                liquid -> fadeIn(tween(105)) +
++                    slideInVertically(spring(dampingRatio = 0.82f, stiffness = 295f)) { it }
++                else -> slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it }
++            },
+             exit = slideOutVertically(tween(180)) { it },
++            modifier = if (floats) Modifier.padding(horizontal = 22.dp, vertical = 28.dp) else Modifier,
+         ) {
+         Column(
+             modifier = Modifier
+@@ -208,10 +248,11 @@ fun PlayerDrawer(
+                 .fillMaxWidth()
+                 .onSizeChanged { height = it.height }
+                 .offset { IntOffset(0, offset.roundToInt()) }
+-                .clip(DRAWER_SHAPE)
+-                // The ⋯ menu's frost, so the drawers and the menu read as one
+-                // material over the player — see [playerMenuSurface].
+-                .playerMenuSurface(DRAWER_SHAPE, hazeState)
++                .clip(surface)
++                .then(if (liquid) {
++                    Modifier.playerMenuSurface(surface, hazeState, slabAlpha = if (floats) 0.48f else 0.58f)
++                        .border(0.5.dp, Color.White.copy(alpha = 0.17f), surface)
++                } else Modifier.playerMenuSurface(surface, hazeState))
+                 .clickable(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+@@ -229,7 +270,7 @@ fun PlayerDrawer(
+                         drag = (drag + delta).coerceAtLeast(0f)
+                     }
+                 }
+-                .navigationBarsPadding()
++                .then(if (floats) Modifier else Modifier.navigationBarsPadding())
+                 .padding(horizontal = 16.dp)
+                 .padding(top = 10.dp, bottom = 20.dp)
+                 .verticalScroll(rememberScrollState()),

@@ -271,3 +271,10 @@ subprocess.run(
     cwd=project.parent, check=True,
 )
 print("Installed spring-driven menus and ripple-free player controls.")
+
+subprocess.run(
+    ["git", "apply", "--whitespace=error", "--directory=" + project.name,
+     str(root.parent / "tools/live-glass.patch")],
+    cwd=project.parent, check=True,
+)
+print("Installed anchored glass, continuous dock tracking and floating audio output.")
