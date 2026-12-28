@@ -195,7 +195,7 @@ jobs:
           grep -Fq 'FastMedia.firstPlayable' android/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
           grep -Fq 'FastMedia.download' android/app/src/main/java/com/music/bitchord/download/Downloads.kt
 
-      - name: Compare Kotlin motion with web spring samples
+      - name: Verify glass spring timing, geometry and interrupted gestures
         run: |
           set -euo pipefail
           cd android

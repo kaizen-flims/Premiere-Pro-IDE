@@ -33,7 +33,7 @@ index 8d32946..c33297c 100644
                  active
              }
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt b/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt
-index 1fae877..e76fb40 100644
+index 1fae877..9b33969 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt
 @@ -49,7 +49,8 @@ internal data class MenuFrame(
@@ -77,12 +77,20 @@ index 1fae877..e76fb40 100644
          val visible = if (open) follow else min(follow, max(0.0, frame.items - dt / 0.12))
          frame = MenuFrame(progress, leading.x, length.x, across.x, breadth.x, visible)
          return moving
-@@ -104,16 +108,14 @@ internal class MenuGeometry(
+@@ -102,18 +106,20 @@ internal class MenuGeometry(
+     data class Bounds(val left: Float, val top: Float, val width: Float, val height: Float, val radius: Float)
+     private val apartY = abs(startY - height / 2) >= (startHeight + height) / 2 - tolerance
      private val apartX = abs(startX - width / 2) >= (startWidth + width) / 2 - tolerance
-     private val vertical = if (apartX != apartY) apartY else
-         abs(0.5f - startY / height) >= abs(0.5f - startX / width)
+-    private val vertical = if (apartX != apartY) apartY else
+-        abs(0.5f - startY / height) >= abs(0.5f - startX / width)
 -    val originX = if (vertical) 0.5f else if (startX > width / 2) 1f else 0f
 -    val originY = if (!vertical) 0.5f else if (startY > height / 2) 1f else 0f
++    private val vertical = when {
++        apartX != apartY -> apartY
++        height > width * 1.12f -> true
++        width > height * 1.12f -> false
++        else -> abs(0.5f - startY / height) >= abs(0.5f - startX / width)
++    }
 +    val originX = (startX / width).coerceIn(0f, 1f)
 +    val originY = (startY / height).coerceIn(0f, 1f)
  
@@ -100,7 +108,7 @@ index 1fae877..e76fb40 100644
          return (mid - half).toFloat() to 2f * half
      }
  
-@@ -125,7 +127,7 @@ internal class MenuGeometry(
+@@ -125,7 +131,7 @@ internal class MenuGeometry(
          val half = min(w, h) / 2
          val r0 = min(startWidth, startHeight) / 2
          val own = r0 + (min(finalRadius, half) - r0) * f.phase
@@ -109,7 +117,7 @@ index 1fae877..e76fb40 100644
          return Bounds(l, t, w, h, r)
      }
  }
-@@ -151,14 +153,14 @@ internal class ButtonDynamics {
+@@ -151,14 +157,14 @@ internal class ButtonDynamics {
              val period = if (held) 0.18 + span * 0.0005 else 0.50
              return axis.step(target, 2 * PI / period, if (held) 1.0 else 0.58, dt)
          }
