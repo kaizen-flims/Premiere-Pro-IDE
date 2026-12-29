@@ -151,7 +151,7 @@ internal class Turntable(
                         continue
                     }
                     seen=stamp
-                    val dt=((now-prev)*1e-9f).coerceIn(0f,.095f)
+                    val dt=((now-prev)*1e-9f).coerceIn(0f,.36f)
                     prev=now
                     elapsed+=dt
                     if (!holding && !quiet) {
@@ -166,7 +166,7 @@ internal class Turntable(
                     val left=1f-p
                     val ease=1f-left*left*(1f-1.29f*p)
                     val (ww,hh)=extent
-                    val scale=min(1f,824f/max(ww,hh))
+                    val scale=min(1f,renderer.frameLimit/max(ww,hh))
                     if (priorSize != extent) {
                         window.setDefaultBufferSize(max(1,(ww*scale).toInt()),max(1,(hh*scale).toInt()))
                         priorSize = ww to hh
@@ -205,6 +205,15 @@ internal class Turntable(
 }
 
 private class Pressing(private val ctx: Context) {
+    // A software driver executes fragment programs on the CPU. Keep the
+    // centre label sharp while reducing sample counts in the dim backdrop.
+    private val software=listOf("SwiftShader","llvmpipe","softpipe","Software Rasterizer").any {
+        glGetString(GL_RENDERER)?.contains(it,ignoreCase=true)==true
+    }
+    val frameLimit=if (software) 476f else 924f
+    private val segments=if (software) 144 else 384
+    private val relief=if (software) 36 else 112
+    private val shadowSize=if (software) 192 else 512
     private val source=ctx.assets
     private val vertex=source.open("founder/disc.vert").bufferedReader().use { it.readText() }
     private val fragment=source.open("founder/disc.frag").bufferedReader().use { it.readText() }
@@ -242,7 +251,7 @@ private class Pressing(private val ctx: Context) {
         fun draw(count:Int,instances:Int) {
             glUseProgram(id)
             if (motion>=0) glUniform4f(motion,time,angle,tilt,progress)
-            if (screen>=0) glUniform4f(screen,aspect,pressing,0f,0f)
+            if (screen>=0) glUniform4f(screen,aspect,pressing,segments.toFloat(),relief.toFloat())
             glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,count,instances)
         }
     }
@@ -260,6 +269,13 @@ private class Pressing(private val ctx: Context) {
     private val dustPass=Pass("DUST")
     private val depth: Int
     private val shadow: Int
+    private val background: Int
+    private val backgroundTex: Int
+    private var bgWidth=0
+    private var bgHeight=0
+    private var bgTime=-1f
+    private var bgPhase=-1f
+    private var bgTilt=-1f
 
     private fun texture(unit: Int, w: Int, h: Int, depth: Boolean=false): Int {
         val a=IntArray(1)
@@ -340,7 +356,9 @@ private class Pressing(private val ctx: Context) {
         glBindFramebuffer(GL_FRAMEBUFFER,0)
         glBindTexture(GL_TEXTURE_2D,studio)
         mip()
-        depth=texture(2,512,512,true)
+        backgroundTex=texture(3,2,2)
+        background=framebuffer(backgroundTex)
+        depth=texture(2,shadowSize,shadowSize,true)
         shadow=framebuffer(depth,true)
         glEnable(GL_DEPTH_TEST)
         check(glGetError()==GL_NO_ERROR) { "OpenGL initialization" }
@@ -354,18 +372,45 @@ private class Pressing(private val ctx: Context) {
         progress=phase
         aspect=w.toFloat()/h
         pressing=edition.pressing.toFloat()
-        glBindFramebuffer(GL_FRAMEBUFFER,shadow)
-        glActiveTexture(GL_TEXTURE2)
-        glBindTexture(GL_TEXTURE_2D,0)
-        glViewport(0,0,512,512)
-        glClear(GL_DEPTH_BUFFER_BIT)
-        depthPass.draw(770,14)
+        // The relief, shadow penumbra and participating media vary much
+        // more slowly than the grooves. Shade them into a smaller buffer,
+        // independently of the full-resolution record and interactive foil.
+        val divisor=if (software) 4 else 2
+        val bw=max(1,w/divisor)
+        val bh=max(1,h/divisor)
+        val resized=bw!=bgWidth || bh!=bgHeight
+        if (resized) {
+            glActiveTexture(GL_TEXTURE3)
+            glBindTexture(GL_TEXTURE_2D,backgroundTex)
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,bw,bh,0,GL_RGBA,GL_UNSIGNED_BYTE,null)
+            glBindTexture(GL_TEXTURE_2D,0)
+            bgWidth=bw
+            bgHeight=bh
+        }
+        if (resized || abs(bgPhase-progress)>.024f || abs(bgTilt-tilt)>.045f ||
+            time-bgTime >= (if (software) .52f else .067f)) {
+            glBindFramebuffer(GL_FRAMEBUFFER,shadow)
+            glActiveTexture(GL_TEXTURE2)
+            glBindTexture(GL_TEXTURE_2D,0)
+            glViewport(0,0,shadowSize,shadowSize)
+            glClear(GL_DEPTH_BUFFER_BIT)
+            depthPass.draw((segments+1)*2,14)
+            glBindFramebuffer(GL_FRAMEBUFFER,background)
+            glBindTexture(GL_TEXTURE_2D,depth)
+            glViewport(0,0,bw,bh)
+            glClear(GL_COLOR_BUFFER_BIT)
+            floorPass.draw((relief+1)*2,relief)
+            bgTime=time
+            bgTilt=tilt
+            bgPhase=progress
+        }
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,background)
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0)
+        glBlitFramebuffer(0,0,bw,bh,0,0,w,h,GL_COLOR_BUFFER_BIT,GL_LINEAR)
         glBindFramebuffer(GL_FRAMEBUFFER,0)
-        glBindTexture(GL_TEXTURE_2D,depth)
         glViewport(0,0,w,h)
-        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
-        floorPass.draw(258,128)
-        waxPass.draw(770,14)
+        glClear(GL_DEPTH_BUFFER_BIT)
+        waxPass.draw((segments+1)*2,14)
         if (!quiet && edition.dust>0) {
             glEnable(GL_BLEND)
             glBlendFunc(GL_ONE,GL_ONE)

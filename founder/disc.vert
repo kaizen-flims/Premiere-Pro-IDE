@@ -4,7 +4,7 @@ precision highp int;
 
 
 uniform vec4 motion; // seconds, angular offset, tilt response, opening
-uniform vec4 viewInfo; // aspect, pressing, spin speed, spare
+uniform vec4 viewInfo; // aspect, pressing, angular subdivisions, relief subdivisions
 out vec3 pos;
 out vec3 norm;
 out vec3 tangent;
@@ -71,7 +71,7 @@ void main(){
 #ifdef DEPTH_PASS
 
         vec2 section=prof(i+id%2),line=prof(i+1)-prof(i);
-        float angle=float(id/2)*(TAU/384.);
+        float angle=float(id/2)*(TAU/viewInfo.z);
         vec2 d=vec2(cos(angle),sin(angle));
         radius=section.x;
         xy=d*radius;
@@ -85,7 +85,7 @@ void main(){
 #endif
 #ifdef FLOOR_PASS
 
-        vec2 v=vec2(float(id/2),float(i+id%2))/128.*2.-1.;
+        vec2 v=vec2(float(id/2),float(i+id%2))/viewInfo.w*2.-1.;
         vec2 q=v*vec2(1.23,1.23/viewInfo.x);
         float h=terrain(q);
         pos=vec3(q,h);
@@ -97,7 +97,7 @@ void main(){
 #ifdef WAX_PASS
 
         vec2 section=prof(i+id%2),line=prof(i+1)-prof(i);
-        float angle=float(id/2)*(TAU/384.);
+        float angle=float(id/2)*(TAU/viewInfo.z);
         vec2 d=vec2(cos(angle),sin(angle));
         radius=section.x;
         xy=d*radius;

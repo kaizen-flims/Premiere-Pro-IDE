@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
@@ -169,8 +171,11 @@ internal fun FounderDialog(edition:Edition,preview:Boolean) {
         BoxWithConstraints(Modifier.fillMaxSize().background(black)) {
             val landscape=maxWidth>maxHeight
             val narrow=maxWidth<365.dp || landscape
+            // Reserve a real strip for the wordmark, including tall cutouts.
+            // Leave the whole vinyl surface touchable below the close button.
             val recordSize=if (landscape) Modifier.fillMaxHeight().fillMaxWidth(.49f)
-                else Modifier.fillMaxWidth().fillMaxHeight(.545f)
+                .statusBarsPadding().navigationBarsPadding().padding(top=44.dp)
+                else Modifier.fillMaxWidth().fillMaxHeight(.552f).statusBarsPadding().padding(top=44.dp)
             Box(recordSize.align(if (landscape) Alignment.CenterStart else Alignment.TopCenter)) {
                 if (!fallback) key(quiet) {
                     AndroidView(factory={ ctx ->
@@ -192,9 +197,10 @@ internal fun FounderDialog(edition:Edition,preview:Boolean) {
                         Icon(painterResource(R.drawable.founder_note),null,tint=foil,modifier=Modifier.size(44.dp))
                     }
                 }
-                Box(Modifier.matchParentSize().background(if (landscape)
-                    Brush.horizontalGradient(0f to Color.Transparent,.82f to Color.Transparent,1f to black)
-                else Brush.verticalGradient(0f to Color.Transparent,.80f to Color.Transparent,1f to black)))
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to black,.102f to Color.Transparent,.886f to Color.Transparent,1f to black)))
+                if (landscape) Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    0f to Color.Transparent,.895f to Color.Transparent,1f to black)))
             }
             val letter=if (landscape) Modifier.align(Alignment.CenterEnd).fillMaxWidth(.51f).fillMaxHeight().statusBarsPadding()
                 .padding(top=42.dp) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.48f)
@@ -238,7 +244,8 @@ internal fun FounderDialog(edition:Edition,preview:Boolean) {
                 Icon(painterResource(R.drawable.founder_note),null,tint=ivory,modifier=Modifier.size(27.dp))
                 Text("Podium Air",color=ivory,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(role=Role.Button,onClickLabel="Close") {
+                Box(Modifier.size(48.dp).clip(CircleShape).semantics { contentDescription="Close Founder’s Edition" }
+                    .clickable(role=Role.Button,onClickLabel="Close") {
                     store.open=false
                 },contentAlignment=Alignment.Center) {
                     Canvas(Modifier.size(36.dp).background(Color(0x851C1813),CircleShape).border(.65.dp,line,CircleShape)) {
