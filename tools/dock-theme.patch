@@ -261,7 +261,7 @@
  
 @@ -177,7 +179,11 @@
              font == AppFont.LEGACY -> LegacyTypography
-             else -> BitChordTypography
+             else -> PodiumAirTypography
          },
 -        content = content,
 +        content = {
