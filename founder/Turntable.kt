@@ -12,7 +12,6 @@ import android.opengl.EGL14.*
 import android.opengl.EGLConfig
 import android.opengl.GLES30.*
 import android.opengl.GLUtils
-import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -152,7 +151,7 @@ internal class Turntable(
                         continue
                     }
                     seen=stamp
-                    val dt=((now-prev)*1e-9f).coerceIn(0f,.065f)
+                    val dt=((now-prev)*1e-9f).coerceIn(0f,.095f)
                     prev=now
                     elapsed+=dt
                     if (!holding && !quiet) {
@@ -206,22 +205,59 @@ internal class Turntable(
 }
 
 private class Pressing(private val ctx: Context) {
-    private val program=glCreateProgram()
-    private fun shader(file: String,type: Int) {
-        val s=glCreateShader(type)
-        glShaderSource(s,ctx.assets.open("founder/"+file).bufferedReader().use { it.readText() })
-        glCompileShader(s)
-        val status=IntArray(1)
-        glGetShaderiv(s,GL_COMPILE_STATUS,status,0)
-        check(status[0]!=0) { glGetShaderInfoLog(s) }
-        glAttachShader(program,s)
-        glDeleteShader(s)
+    private val source=ctx.assets
+    private val vertex=source.open("founder/disc.vert").bufferedReader().use { it.readText() }
+    private val fragment=source.open("founder/disc.frag").bufferedReader().use { it.readText() }
+
+    // Compile the five passes independently. Besides reducing shader work, this
+    // keeps unused depth and lighting paths out of the software rasterizer.
+    private inner class Pass(private val name:String) {
+        val id=glCreateProgram()
+        private fun shader(body:String,type:Int) {
+            val s=glCreateShader(type)
+            glShaderSource(s,body.replace("#version 300 es","#version 300 es\n#define ${name}_PASS"))
+            glCompileShader(s)
+            val status=IntArray(1)
+            glGetShaderiv(s,GL_COMPILE_STATUS,status,0)
+            check(status[0]!=0) { name+" "+glGetShaderInfoLog(s) }
+            glAttachShader(id,s)
+            glDeleteShader(s)
+        }
+        init {
+            shader(vertex,GL_VERTEX_SHADER)
+            shader(fragment,GL_FRAGMENT_SHADER)
+            glLinkProgram(id)
+            val status=IntArray(1)
+            glGetProgramiv(id,GL_LINK_STATUS,status,0)
+            check(status[0]!=0) { name+" "+glGetProgramInfoLog(id) }
+            glUseProgram(id)
+            glUniform1i(location("stamp"),0)
+            glUniform1i(location("room"),1)
+            glUniform1i(location("shadowTex"),2)
+        }
+        private fun location(key:String)=glGetUniformLocation(id,key)
+        private val motion=location("motion")
+        private val screen=location("viewInfo")
+
+        fun draw(count:Int,instances:Int) {
+            glUseProgram(id)
+            if (motion>=0) glUniform4f(motion,time,angle,tilt,progress)
+            if (screen>=0) glUniform4f(screen,aspect,pressing,0f,0f)
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,count,instances)
+        }
     }
-    private fun uniform(s: String)=glGetUniformLocation(program,s)
-    private val kind: Int
-    private val stage: Int
-    private val motion: Int
-    private val info: Int
+
+    private var time=0f
+    private var angle=0f
+    private var tilt=0f
+    private var progress=0f
+    private var aspect=1f
+    private var pressing=1f
+    private val roomPass=Pass("ROOM")
+    private val depthPass=Pass("DEPTH")
+    private val floorPass=Pass("FLOOR")
+    private val waxPass=Pass("WAX")
+    private val dustPass=Pass("DUST")
     private val depth: Int
     private val shadow: Int
 
@@ -290,35 +326,17 @@ private class Pressing(private val ctx: Context) {
         bitmap.recycle()
     }
 
-    private fun render(k: Int, count: Int, instances: Int) {
-        glUniform1i(kind,k)
-        glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,count,instances)
-    }
-
     init {
-        shader("disc.vert",GL_VERTEX_SHADER)
-        shader("disc.frag",GL_FRAGMENT_SHADER)
-        glLinkProgram(program)
         val status=IntArray(1)
-        glGetProgramiv(program,GL_LINK_STATUS,status,0)
-        check(status[0]!=0) { glGetProgramInfoLog(program) }
-        glUseProgram(program)
-        kind=uniform("kind")
-        stage=uniform("stage")
-        motion=uniform("motion")
-        info=uniform("viewInfo")
         glGenVertexArrays(1,status,0)
         glBindVertexArray(status[0])
         texture(0,1024,1024)
         label()
-        glUniform1i(uniform("stamp"),0)
-        glUniform1i(uniform("room"),1)
-        glUniform1i(uniform("shadowTex"),2)
         val studio=texture(1,512,256)
         framebuffer(studio)
         glBindTexture(GL_TEXTURE_2D,0)
         glViewport(0,0,512,256)
-        render(3,4,1)
+        roomPass.draw(4,1)
         glBindFramebuffer(GL_FRAMEBUFFER,0)
         glBindTexture(GL_TEXTURE_2D,studio)
         mip()
@@ -330,27 +348,29 @@ private class Pressing(private val ctx: Context) {
 
     fun draw(w:Int,h:Int,seconds:Float,angle:Float,tilt:Float,phase:Float,edition:Edition,quiet:Boolean) {
         if (w<=0 || h<=0) return
-        glUniform4f(motion,seconds,angle,tilt,phase)
-        glUniform4f(info,w.toFloat()/h,edition.pressing.toFloat(),0f,0f)
-        glUniform1i(stage,1)
+        time=seconds
+        this.angle=angle
+        this.tilt=tilt
+        progress=phase
+        aspect=w.toFloat()/h
+        pressing=edition.pressing.toFloat()
         glBindFramebuffer(GL_FRAMEBUFFER,shadow)
         glActiveTexture(GL_TEXTURE2)
         glBindTexture(GL_TEXTURE_2D,0)
         glViewport(0,0,512,512)
         glClear(GL_DEPTH_BUFFER_BIT)
-        render(0,770,14)
+        depthPass.draw(770,14)
         glBindFramebuffer(GL_FRAMEBUFFER,0)
         glBindTexture(GL_TEXTURE_2D,depth)
-        glUniform1i(stage,0)
         glViewport(0,0,w,h)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
-        render(1,258,128)
-        render(0,770,14)
+        floorPass.draw(258,128)
+        waxPass.draw(770,14)
         if (!quiet && edition.dust>0) {
             glEnable(GL_BLEND)
             glBlendFunc(GL_ONE,GL_ONE)
             glDepthMask(false)
-            render(2,4,edition.dust)
+            dustPass.draw(4,edition.dust)
             glDepthMask(true)
             glDisable(GL_BLEND)
         }

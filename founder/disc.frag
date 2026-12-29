@@ -1,8 +1,8 @@
 #version 300 es
 precision highp float;
 precision highp int;
-uniform int kind;
-uniform int stage;
+
+
 uniform vec4 motion;
 uniform vec4 viewInfo;
 uniform sampler2D stamp;
@@ -83,18 +83,19 @@ vec3 finish(vec3 c){
 }
 float ring(float r,float a,float w){return 1.-smoothstep(w,w+.0017,abs(r-a));}
 void main(){
-    if(stage==1){color=vec4(1.);return;}
-    if(kind==3){color=vec4(studio(xy),1.);return;}
-    if(kind==2){
-        float g=exp(-dot(xy,xy)*4.4);
-        color=vec4(vec3(1.,.77,.39)*g*mote.x*(.54+1.1*mote.y),1.);
-        return;
-    }
+#ifdef ROOM_PASS
+ color=vec4(studio(xy),1.);
+#endif
+#ifdef DEPTH_PASS
+color=vec4(1.);
+#endif
+#ifdef FLOOR_PASS
+
     vec3 eye=normalize(vec3(.0,.0,5.8)-pos),n=normalize(norm);
     float t=motion.x;
     float fine=grain(floor(xy*825.));
     vec3 c;
-    if(kind==1){
+
         float slope=smoothstep(.15,.58,1.-n.z);
         float lee=smoothstep(.25,.93,dot(n,L));
         float flecks=smoothstep(.94,1.,fine)*slope*lee;
@@ -104,7 +105,17 @@ void main(){
         c=stone*.16+s*pool*(.17*stone*lee+brdf(n,eye,L,stone,.22,.74)*1.42);
         c+=vec3(.25,.158,.082)*shaft(pos,eye);
         c*=1.-.76*sat(length(pos.xy)*.58);
-    }else{
+    vec3 rgb=finish(c);
+    rgb+=vec3((grain(gl_FragCoord.xy)-.5)*.012);
+    color=vec4(rgb,1.);
+
+#endif
+#ifdef WAX_PASS
+
+    vec3 eye=normalize(vec3(.0,.0,5.8)-pos),n=normalize(norm);
+    float t=motion.x;
+    float fine=grain(floor(xy*825.));
+    vec3 c;
         float r=radius;
         vec3 gold=vec3(1.,.561,.168);
         vec3 sun=normalize(vec3(-.49+.22*sin(t*.68),.68,.74));
@@ -149,8 +160,16 @@ void main(){
             c+=vec3(1.,.83,.57)*glint*1.5;
         }
         c*=.18+.82*smoothstep(0.,.68,motion.w);
-    }
     vec3 rgb=finish(c);
     rgb+=vec3((grain(gl_FragCoord.xy)-.5)*.012);
     color=vec4(rgb,1.);
+
+#endif
+#ifdef DUST_PASS
+
+
+        float g=exp(-dot(xy,xy)*4.4);
+        color=vec4(vec3(1.,.77,.39)*g*mote.x*(.54+1.1*mote.y),1.);
+
+#endif
 }

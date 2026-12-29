@@ -1,8 +1,8 @@
 #version 300 es
 precision highp float;
 precision highp int;
-uniform int kind;
-uniform int stage;
+
+
 uniform vec4 motion; // seconds, angular offset, tilt response, opening
 uniform vec4 viewInfo; // aspect, pressing, spin speed, spare
 out vec3 pos;
@@ -38,37 +38,79 @@ vec3 tilt(vec3 q){
     q.xz=rot(-.195-.074*cos(motion.x*.51)+.29*(1.-motion.w))*q.xz;
     return q;
 }
-// Lathe cross section. Each adjacent pair is swept into a separate ring.
-const vec2 profile[15]=vec2[](
- vec2(.032,-.030),vec2(.032,.012),vec2(.038,.023),
- vec2(.295,.023),vec2(.309,.017),vec2(.321,.009),vec2(.365,.009),
- vec2(.374,.005),vec2(.946,.005),vec2(.969,.011),
- vec2(.987,.017),vec2(.997,.011),vec2(1.,.002),vec2(.999,-.020),vec2(.990,-.029));
+// Each adjacent pair in this profile is swept into one ring.
+// Keep the control points explicit. The ES 3 software driver on Android 15
+// miscompiled the dynamically indexed constant array and lost the entire mesh.
+vec2 prof(int id) {
+             if (id<=0)return vec2(.032,-.030);
+             if (id==1)return vec2(.032,.012);
+             if (id==2)return vec2(.038,.023);
+             if (id==3)return vec2(.295,.023);
+             if (id==4)return vec2(.309,.017);
+             if (id==5)return vec2(.321,.009);
+             if (id==6)return vec2(.365,.009);
+             if (id==7)return vec2(.374,.005);
+             if (id==8)return vec2(.946,.005);
+             if (id==9)return vec2(.969,.011);
+             if (id==10)return vec2(.987,.017);
+             if (id==11)return vec2(.997,.011);
+             if (id==12)return vec2(1.,.002);
+             if (id==13)return vec2(.999,-.020);
+             return vec2(.990,-.029);
+        }
 void main(){
+
     int id=gl_VertexID,i=gl_InstanceID;
     vec2 corner=vec2(float(id%2),float((id/2)%2));
     xy=corner; norm=vec3(0,0,1); tangent=vec3(1,0,0); radius=0.; mote=vec2(0.);
     pos=vec3(0.);
-    if(kind==3){gl_Position=vec4(corner*2.-1.,0.,1.);return;}
-    if(kind==1){
+#ifdef ROOM_PASS
+    gl_Position=vec4(corner*2.-1.,0.,1.);
+
+#endif
+#ifdef DEPTH_PASS
+
+        vec2 section=prof(i+id%2),line=prof(i+1)-prof(i);
+        float angle=float(id/2)*(TAU/384.);
+        vec2 d=vec2(cos(angle),sin(angle));
+        radius=section.x;
+        xy=d*radius;
+        vec2 spun=rot(motion.y-.86*((1.-motion.w)*(1.-motion.w)))*d;
+        float lift=.80-.22*(1.-motion.w);
+        pos=tilt(vec3(spun*radius,section.y))*lift+vec3(0.,.015-.095*(1.-motion.w),.105);
+        norm=tilt(normalize(vec3(-spun*line.y,line.x)));
+        tangent=tilt(vec3(-spun.y,spun.x,0.));
+    gl_Position=vec4(projectLight(pos),1.);
+
+#endif
+#ifdef FLOOR_PASS
+
         vec2 v=vec2(float(id/2),float(i+id%2))/128.*2.-1.;
         vec2 q=v*vec2(1.23,1.23/viewInfo.x);
         float h=terrain(q);
         pos=vec3(q,h);
         norm=normalize(vec3(h-terrain(q+vec2(.011,0)),h-terrain(q+vec2(0,.011)),.011));
         xy=q;
-    }else if(kind==0){
-        vec2 section=profile[i+id%2],line=profile[i+1]-profile[i];
+    gl_Position=vec4(pos.x,pos.y*viewInfo.x,-pos.z*.27,(1.-pos.z/5.8)*1.);
+
+#endif
+#ifdef WAX_PASS
+
+        vec2 section=prof(i+id%2),line=prof(i+1)-prof(i);
         float angle=float(id/2)*(TAU/384.);
         vec2 d=vec2(cos(angle),sin(angle));
         radius=section.x;
         xy=d*radius;
-        vec2 spun=rot(motion.y-.86*pow(1.-motion.w,2.))*d;
+        vec2 spun=rot(motion.y-.86*((1.-motion.w)*(1.-motion.w)))*d;
         float lift=.80-.22*(1.-motion.w);
         pos=tilt(vec3(spun*radius,section.y))*lift+vec3(0.,.015-.095*(1.-motion.w),.105);
         norm=tilt(normalize(vec3(-spun*line.y,line.x)));
         tangent=tilt(vec3(-spun.y,spun.x,0.));
-    }else{
+    gl_Position=vec4(pos.x,pos.y*viewInfo.x,-pos.z*.27,(1.-pos.z/5.8)*max(1.,viewInfo.x));
+
+#endif
+#ifdef DUST_PASS
+
         float index=float(i);
         vec3 seed=vec3(hash(vec2(index,17.)),hash(vec2(2.,index)),hash(vec2(index,97.)));
         float phase=fract(seed.z+motion.x*(.035+.047*seed.y));
@@ -80,7 +122,7 @@ void main(){
         pos=vec3(p+off*(.003+.010*pow(seed.y,5.)),.75*seed.x);
         xy=off;
         mote=vec2(sin(phase*3.14159)*(.44+.56*pow(.5+.5*sin(a*4.+motion.x*2.4),7.)),seed.y);
-    }
-    gl_Position=stage==1 ? vec4(projectLight(pos),1.) :
-        vec4(pos.x,pos.y*viewInfo.x,-pos.z*.27,(1.-pos.z/5.8)*(kind==1 ? 1. : max(1.,viewInfo.x)));
+    gl_Position=vec4(pos.x,pos.y*viewInfo.x,-pos.z*.27,(1.-pos.z/5.8)*max(1.,viewInfo.x));
+
+#endif
 }

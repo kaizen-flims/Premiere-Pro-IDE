@@ -142,7 +142,7 @@ internal fun IconChoice() {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("Black & Gold app icon",color=MaterialTheme.colorScheme.onSurface,fontSize=16.sp)
-            Text(if (selected) "Use original icon" else "Switch launcher icon",fontSize=13.sp,
+            Text(if (selected) "Restore original · May return to Home" else "Switch icon · May return to Home",fontSize=13.sp,
                 color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (selected) Text("On",color=MaterialTheme.colorScheme.onSurface)
@@ -161,7 +161,7 @@ internal fun FounderDialog(edition:Edition,preview:Boolean) {
         if (ready && !quiet) fade.animateTo(1f,tween(650,delayMillis=edition.revealMs/4,easing=FastOutSlowInEasing))
     }
     LaunchedEffect(Unit) {
-        delay(6500)
+        delay(12000)
         if (!ready) { fallback=true; ready=true }
     }
     Dialog(onDismissRequest={ store.open=false },
@@ -179,6 +179,18 @@ internal fun FounderDialog(edition:Edition,preview:Boolean) {
                 } else {
                     Icon(painterResource(R.drawable.founder_note),null,modifier=Modifier.align(Alignment.Center)
                         .fillMaxSize(.48f),tint=foil)
+                }
+                if (!ready && !fallback) {
+                    Box(Modifier.matchParentSize().background(black),contentAlignment=Alignment.Center) {
+                        Canvas(Modifier.fillMaxSize(.75f)) {
+                            val r=size.minDimension*.48f
+                            for (ring in 0..16) drawCircle(foil.copy(alpha=.08f+.09f*(ring%3)),
+                                r*(1f-ring*.026f),style=androidx.compose.ui.graphics.drawscope.Stroke(.65.dp.toPx()))
+                            drawCircle(foil.copy(alpha=.46f),r*.42f,
+                                style=androidx.compose.ui.graphics.drawscope.Stroke(.75.dp.toPx()))
+                        }
+                        Icon(painterResource(R.drawable.founder_note),null,tint=foil,modifier=Modifier.size(44.dp))
+                    }
                 }
                 Box(Modifier.matchParentSize().background(if (landscape)
                     Brush.horizontalGradient(0f to Color.Transparent,.82f to Color.Transparent,1f to black)
