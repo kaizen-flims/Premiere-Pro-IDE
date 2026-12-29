@@ -1,0 +1,359 @@
+package com.music.bitchord.founder
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.SurfaceTexture
+import android.graphics.Typeface
+import android.opengl.EGL14.*
+import android.opengl.EGLConfig
+import android.opengl.GLES30.*
+import android.opengl.GLUtils
+import android.os.SystemClock
+import android.util.Log
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.TextureView
+import com.music.bitchord.R
+import kotlin.math.*
+
+/** Only the visible record owns a GL context. No worker survives the surface. */
+internal class Turntable(
+    context: Context, private val campaign: Edition, private val quiet: Boolean,
+    private val onFirstFrame: () -> Unit, private val onFailure: () -> Unit,
+) : TextureView(context), TextureView.SurfaceTextureListener {
+    private var engine: Engine? = null
+    private var previous = 0f
+    private var lastTime = 0L
+    private var lastTick = 0L
+    private var arc = 0f
+    @Volatile private var holding = false
+    @Volatile private var drag = 0f
+    @Volatile private var fling = 0f
+    @Volatile private var lean = 0f
+    @Volatile private var visibleNow = true
+    @Volatile private var revision = 0L
+
+    init {
+        surfaceTextureListener = this
+        isClickable = true
+        contentDescription = "Spin the gold record"
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        visibleNow = visibility == VISIBLE
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        fling = if (quiet) 0f else -4.8f
+        if (quiet) drag -= .35f
+        revision++
+        return true
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val x = event.x - width / 2f
+        val y = height / 2f - event.y
+        val angle = atan2(y,x)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                holding = true
+                fling = 0f
+                arc = 0f
+                if (!quiet) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dt = (event.eventTime - lastTime).coerceAtLeast(1L)
+                val d = atan2(sin(angle - previous),cos(angle - previous))
+                if (hypot(x,y) > width * .044f) {
+                    drag += d
+                    arc += abs(d)
+                    fling = if (quiet) 0f else (.60f*fling+.40f*d*1000f/dt).coerceIn(-13f,13f)
+                    lean = if (quiet) 0f else (y/height*1.9f).coerceIn(-1f,1f)
+                    if (!quiet && arc > .52f && event.eventTime-lastTick > 90L) {
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        lastTick=event.eventTime
+                        arc = 0f
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val ended = event.actionMasked == MotionEvent.ACTION_UP
+                if (!ended || event.eventTime-lastTime > 85L) fling=0f
+                if (ended && event.eventTime-event.downTime < 220L && arc < .035f) performClick()
+                lean=0f
+                holding = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
+        revision++
+        lastTime=event.eventTime
+        previous=angle
+        return true
+    }
+
+    override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) {
+        engine = Engine(s,w,h).also { it.start() }
+    }
+    override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) {
+        engine?.extent = w to h
+        revision++
+    }
+    override fun onSurfaceTextureUpdated(s: SurfaceTexture) = Unit
+    override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean {
+        val old = engine
+        old?.running = false
+        engine=null
+        // The EGL owner releases the native window after its last swap.
+        return old == null || old.finished
+    }
+
+    private inner class Engine(private val window: SurfaceTexture, w: Int, h: Int) : Thread("Founder vinyl") {
+        @Volatile var running=true
+        @Volatile var finished=false
+        @Volatile var extent = w to h
+
+        override fun run() {
+            val display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
+            var surface=EGL_NO_SURFACE
+            var contextGL=EGL_NO_CONTEXT
+            try {
+                check(eglInitialize(display,null,0,null,0))
+                val attrs=intArrayOf(EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,
+                    EGL_DEPTH_SIZE,16,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,0x40,EGL_NONE)
+                val configs=arrayOfNulls<EGLConfig>(1)
+                check(eglChooseConfig(display,attrs,0,configs,0,1,IntArray(1),0))
+                val config=checkNotNull(configs[0])
+                contextGL=eglCreateContext(display,config,EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE),0)
+                surface=eglCreateWindowSurface(display,config,window,intArrayOf(EGL_NONE),0)
+                check(eglMakeCurrent(display,surface,surface,contextGL))
+                val renderer=Pressing(this@Turntable.context)
+                val start=System.nanoTime()
+                var prev=start
+                var seen=-1L
+                var offset=0f
+                var tilt=0f
+                var first=true
+                var elapsed=0f
+                var priorSize:Pair<Int,Int>? = null
+                val buf=IntArray(1)
+                while (running) {
+                    val now=System.nanoTime()
+                    val stamp=revision
+                    if (!visibleNow || (quiet && seen==stamp)) {
+                        prev=now
+                        sleep(45)
+                        continue
+                    }
+                    seen=stamp
+                    val dt=((now-prev)*1e-9f).coerceIn(0f,.065f)
+                    prev=now
+                    elapsed+=dt
+                    if (!holding && !quiet) {
+                        val decay=exp(-1.75f*dt)
+                        val spin=fling
+                        offset+=spin*(1f-decay)/1.75f
+                        if (!holding && revision==stamp) fling=spin*decay
+                    }
+                    tilt+=(lean-tilt)*(1f-exp(-10f*dt))
+                    val p=if (quiet) 1f else (elapsed*1000f/campaign.revealMs).coerceIn(0f,1f)
+                    // Start nearly edge-on, pivot into the light and settle.
+                    val left=1f-p
+                    val ease=1f-left*left*(1f-1.29f*p)
+                    val (ww,hh)=extent
+                    val scale=min(1f,824f/max(ww,hh))
+                    if (priorSize != extent) {
+                        window.setDefaultBufferSize(max(1,(ww*scale).toInt()),max(1,(hh*scale).toInt()))
+                        priorSize = ww to hh
+                    }
+                    eglQuerySurface(display,surface,EGL_WIDTH,buf,0)
+                    val actualW=buf[0]
+                    eglQuerySurface(display,surface,EGL_HEIGHT,buf,0)
+                    val actualH=buf[0]
+                    renderer.draw(actualW,actualH,if (quiet) 2.5f else elapsed,drag+offset,tilt,ease,campaign,quiet)
+                    check(eglSwapBuffers(display,surface))
+                    if (first) {
+                        first=false
+                        Log.i("PodiumPress","First 3D frame " + actualW + "x" + actualH)
+                        post { if (running) onFirstFrame() }
+                    }
+                    val period=if (p<1f || holding || abs(fling)>.1f) 16L else 33L
+                    val remaining=period-(System.nanoTime()-now)/1000000L
+                    if (remaining>0) sleep(remaining)
+                }
+            } catch (e: Exception) {
+                if (running) {
+                    Log.w("PodiumPress","3D surface unavailable",e)
+                    post { if (running) onFailure() }
+                }
+            } finally {
+                eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
+                if (surface!=EGL_NO_SURFACE) eglDestroySurface(display,surface)
+                if (contextGL!=EGL_NO_CONTEXT) eglDestroyContext(display,contextGL)
+                eglReleaseThread()
+                eglTerminate(display)
+                finished=true
+                if (!running) window.release()
+            }
+        }
+    }
+}
+
+private class Pressing(private val ctx: Context) {
+    private val program=glCreateProgram()
+    private fun shader(file: String,type: Int) {
+        val s=glCreateShader(type)
+        glShaderSource(s,ctx.assets.open("founder/"+file).bufferedReader().use { it.readText() })
+        glCompileShader(s)
+        val status=IntArray(1)
+        glGetShaderiv(s,GL_COMPILE_STATUS,status,0)
+        check(status[0]!=0) { glGetShaderInfoLog(s) }
+        glAttachShader(program,s)
+        glDeleteShader(s)
+    }
+    private fun uniform(s: String)=glGetUniformLocation(program,s)
+    private val kind: Int
+    private val stage: Int
+    private val motion: Int
+    private val info: Int
+    private val depth: Int
+    private val shadow: Int
+
+    private fun texture(unit: Int, w: Int, h: Int, depth: Boolean=false): Int {
+        val a=IntArray(1)
+        glGenTextures(1,a,0)
+        glActiveTexture(GL_TEXTURE0+unit)
+        glBindTexture(GL_TEXTURE_2D,a[0])
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
+        val filter=if (depth) GL_NEAREST else GL_LINEAR
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,filter)
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,filter)
+        glTexImage2D(GL_TEXTURE_2D,0,if (depth) GL_DEPTH_COMPONENT16 else GL_RGBA8,w,h,0,
+            if (depth) GL_DEPTH_COMPONENT else GL_RGBA,if (depth) GL_UNSIGNED_SHORT else GL_UNSIGNED_BYTE,null)
+        return a[0]
+    }
+
+    private fun framebuffer(tex: Int, depth: Boolean=false): Int {
+        val f=IntArray(1)
+        glGenFramebuffers(1,f,0)
+        glBindFramebuffer(GL_FRAMEBUFFER,f[0])
+        glFramebufferTexture2D(GL_FRAMEBUFFER,if (depth) GL_DEPTH_ATTACHMENT else GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0)
+        if (depth) {
+            glDrawBuffers(1,intArrayOf(GL_NONE),0)
+            glReadBuffer(GL_NONE)
+        }
+        check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE)
+        return f[0]
+    }
+    private fun mip() {
+        glGenerateMipmap(GL_TEXTURE_2D)
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
+    }
+
+    // Typeset the foil centre at runtime from Podium's own vector mark.
+    private fun label() {
+        val bitmap=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888)
+        val c=Canvas(bitmap)
+        c.drawColor(android.graphics.Color.BLACK)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            color=android.graphics.Color.WHITE
+            textAlign=Paint.Align.CENTER
+            textSize=74f
+            letterSpacing=.16f
+        }
+        val circle=RectF(138f,138f,886f,886f)
+        c.drawTextOnPath("PODIUM AIR",Path().apply { addArc(circle,180f,180f) },0f,0f,p)
+        p.textSize=53f
+        p.letterSpacing=.15f
+        c.drawTextOnPath("FOUNDER’S EDITION",Path().apply { addArc(circle,180f,-180f) },0f,35f,p)
+        p.textSize=80f
+        p.letterSpacing=.08f
+        c.drawText("20",212f,540f,p)
+        c.drawText("27",812f,540f,p)
+        ctx.getDrawable(R.drawable.founder_note)?.let {
+            it.setBounds(385,168,639,422)
+            it.draw(c)
+        }
+        p.strokeWidth=4f
+        c.drawLine(424f,706f,600f,706f,p)
+        c.drawCircle(512f,706f,12f,p)
+        GLUtils.texImage2D(GL_TEXTURE_2D,0,bitmap,0)
+        mip()
+        bitmap.recycle()
+    }
+
+    private fun render(k: Int, count: Int, instances: Int) {
+        glUniform1i(kind,k)
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,count,instances)
+    }
+
+    init {
+        shader("disc.vert",GL_VERTEX_SHADER)
+        shader("disc.frag",GL_FRAGMENT_SHADER)
+        glLinkProgram(program)
+        val status=IntArray(1)
+        glGetProgramiv(program,GL_LINK_STATUS,status,0)
+        check(status[0]!=0) { glGetProgramInfoLog(program) }
+        glUseProgram(program)
+        kind=uniform("kind")
+        stage=uniform("stage")
+        motion=uniform("motion")
+        info=uniform("viewInfo")
+        glGenVertexArrays(1,status,0)
+        glBindVertexArray(status[0])
+        texture(0,1024,1024)
+        label()
+        glUniform1i(uniform("stamp"),0)
+        glUniform1i(uniform("room"),1)
+        glUniform1i(uniform("shadowTex"),2)
+        val studio=texture(1,512,256)
+        framebuffer(studio)
+        glBindTexture(GL_TEXTURE_2D,0)
+        glViewport(0,0,512,256)
+        render(3,4,1)
+        glBindFramebuffer(GL_FRAMEBUFFER,0)
+        glBindTexture(GL_TEXTURE_2D,studio)
+        mip()
+        depth=texture(2,512,512,true)
+        shadow=framebuffer(depth,true)
+        glEnable(GL_DEPTH_TEST)
+        check(glGetError()==GL_NO_ERROR) { "OpenGL initialization" }
+    }
+
+    fun draw(w:Int,h:Int,seconds:Float,angle:Float,tilt:Float,phase:Float,edition:Edition,quiet:Boolean) {
+        if (w<=0 || h<=0) return
+        glUniform4f(motion,seconds,angle,tilt,phase)
+        glUniform4f(info,w.toFloat()/h,edition.pressing.toFloat(),0f,0f)
+        glUniform1i(stage,1)
+        glBindFramebuffer(GL_FRAMEBUFFER,shadow)
+        glActiveTexture(GL_TEXTURE2)
+        glBindTexture(GL_TEXTURE_2D,0)
+        glViewport(0,0,512,512)
+        glClear(GL_DEPTH_BUFFER_BIT)
+        render(0,770,14)
+        glBindFramebuffer(GL_FRAMEBUFFER,0)
+        glBindTexture(GL_TEXTURE_2D,depth)
+        glUniform1i(stage,0)
+        glViewport(0,0,w,h)
+        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        render(1,258,128)
+        render(0,770,14)
+        if (!quiet && edition.dust>0) {
+            glEnable(GL_BLEND)
+            glBlendFunc(GL_ONE,GL_ONE)
+            glDepthMask(false)
+            render(2,4,edition.dust)
+            glDepthMask(true)
+            glDisable(GL_BLEND)
+        }
+        check(glGetError()==GL_NO_ERROR) { "OpenGL frame" }
+    }
+}
