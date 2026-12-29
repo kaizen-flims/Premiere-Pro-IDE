@@ -146,6 +146,9 @@ jobs:
       - name: Install native Founder edition
         run: python3 tools/patch_founder.py android
 
+      - name: Apply dock and theme colours to the 2.4.3 renderer
+        run: git apply --whitespace=error --directory=android tools/dock-theme.patch
+
       - name: Verify upstream features and Podium Air identity
         run: python3 tools/verify_upstream.py upstream android
 
@@ -212,7 +215,7 @@ jobs:
             android/app/src/main/java/com/music/bitchord/ui/components/GlassDynamics.kt tests/GlassDynamicsTest.kt
           java -cp "$RUNNER_TEMP/motion.jar:$kotlinlib" com.music.bitchord.ui.components.GlassDynamicsTestKt
 
-      - name: Build signed Podium Air 2.4.3
+      - name: Build signed Podium Air 2.4.4
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace :app:assembleProdRelease
 
@@ -227,7 +230,7 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" || { echo "::error::Android aapt tool was not found."; exit 1; }
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='34' versionName='2.4.3'"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='com.podium.air' versionCode='36' versionName='2.4.4'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || { echo "::error::Android apksigner tool was not found."; exit 1; }
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signing-verification.txt"
@@ -238,17 +241,17 @@ jobs:
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/watch.apk" > "$RUNNER_TEMP/watch-cert.txt"
           grep -Fqi 'certificate SHA-256 digest: fecd7966b7cff88be9aeb7be70bfc10b588d43569c8bf25c447dd4ae4d1d95a2' "$RUNNER_TEMP/watch-cert.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/watch.apk" > "$RUNNER_TEMP/watch-badging.txt"
-          grep -F "package: name='com.podium.air' versionCode='34' versionName='2.4.3'" "$RUNNER_TEMP/watch-badging.txt"
+          grep -F "package: name='com.podium.air' versionCode='36' versionName='2.4.4'" "$RUNNER_TEMP/watch-badging.txt"
           grep -Fq 'lib/arm64-v8a/libonnxruntime.so' "$RUNNER_TEMP/apk-entries"
           grep -Fq 'lib/arm64-v8a/libbitchord_analysis.so' "$RUNNER_TEMP/apk-entries"
-          cp "$APK" Podium-Air-v2.4.3.apk
-          ls -lh Podium-Air-v2.4.3.apk
-          sha256sum Podium-Air-v2.4.3.apk
+          cp "$APK" Podium-Air-v2.4.4.apk
+          ls -lh Podium-Air-v2.4.4.apk
+          sha256sum Podium-Air-v2.4.4.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Podium-Air-v2.4.3
-          path: Podium-Air-v2.4.3.apk
+          name: Podium-Air-v2.4.4
+          path: Podium-Air-v2.4.4.apk
           if-no-files-found: error
           retention-days: 14

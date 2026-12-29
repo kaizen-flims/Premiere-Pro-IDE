@@ -1,0 +1,274 @@
+--- a/app/src/main/java/com/music/bitchord/data/settings/GlassPreferences.kt
++++ b/app/src/main/java/com/music/bitchord/data/settings/GlassPreferences.kt
+@@ -51,11 +51,13 @@
+     val slides: Boolean = true,
+     val slideMs: Int = 360,
+ ) {
++    val selectedIconRgb get() = accent ?: DEFAULT_SELECTED_ICON
+     val topDock get() = top && layout != DockLayout.Classic
+     fun bounded() = copy(bar=bar.bounded(),surfaces=surfaces.bounded(),lens=lens.bounded(true),
+         accent=accent?.and(0xffffff),glowColor=glowColor?.and(0xffffff),icons=icons?.and(0xffffff),slideMs=slideMs.coerceIn(180,600))
+     fun encode() = codec.encodeToString(bounded())
+     companion object {
++        const val DEFAULT_SELECTED_ICON = 0xe53935
+         private val codec = Json { ignoreUnknownKeys=true; coerceInputValues=true; encodeDefaults=true }
+         fun decode(text: String?): GlassPreferences =
+             if (text.isNullOrBlank()) GlassPreferences()
+--- a/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
+@@ -224,7 +224,7 @@
+     val dockPrefs = com.music.bitchord.founder.FounderStore.accent?.let { tone ->
+         userOptics.copy(accent = tone, glowColor = tone)
+     } ?: userOptics
+-    val redAccent = dockPrefs.accent?.let { Color(it or 0xff000000.toInt()) } ?: glassContentColor()
++    val redAccent = Color(dockPrefs.selectedIconRgb or 0xff000000.toInt())
+     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
+     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+@@ -336,7 +336,7 @@
+                         scaleY = 1f - lag * STRETCH * SQUASH
+                     }
+                     .clip(pillShape)
+-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
++                    .background(selectionGlassTint(dockPrefs.lens.tint)),
+             )
+         }
+ 
+@@ -395,11 +395,6 @@
+             // Echo's floating nav bar uses for its own liquid glass.
+             val glassTint = glassContentColor()
+             val iconBaseTint = dockPrefs.icons?.let { Color(it or 0xff000000.toInt()) } ?: glassTint
+-            val inactiveLabelTint = if (useGlass) {
+-                glassTint.copy(alpha = 0.65f)
+-            } else {
+-                MaterialTheme.colorScheme.onSurfaceVariant
+-            }
+             tabs.forEachIndexed { index, tab ->
+                 val scanBounds = if (tabWidthPx > 0f && rowSize.height > 0) {
+                     PillScanBounds(
+@@ -418,7 +413,7 @@
+                     selected = selected,
+                     glassSpec = glassSpec,
+                     baseIconTint = iconBaseTint,
+-                    labelTint = if (selected) redAccent else inactiveLabelTint,
++                    labelTint = glassTint,
+                     redAccent = redAccent,
+                     pillScanBounds = scanBounds,
+                     onClick = { onTabSelected(index) },
+--- a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+@@ -130,9 +130,8 @@
+     val compact = options.layout == DockLayout.Compact
+     val atTop = options.topDock && !preview
+     val contentColor = glassContentColor()
+-    val selectedColor = options.accent?.let { Color(it or 0xff000000.toInt()) } ?: contentColor
++    val selectedColor = Color(options.selectedIconRgb or 0xff000000.toInt())
+     val restingColor = options.icons?.let { Color(it or 0xff000000.toInt()) } ?: contentColor
+-    val unselectedColor = restingColor
+     val haptics = rememberHaptics()
+ 
+     // The tab content lambdas below are captured once per contentKey and held
+@@ -213,7 +212,7 @@
+         colors = FloatingTabBarDefaults.colors(
+             backgroundColor = Color.Transparent,
+             accessoryBackgroundColor = Color.Transparent,
+-            indicatorColor = selectedColor.copy(alpha=options.lens.tint/100f),
++            indicatorColor = selectionGlassTint(options.lens.tint),
+         ),
+         // The per-shape halo is outside each clip, including the mini player.
+         elevations = FloatingTabBarDefaults.elevations(
+@@ -254,7 +253,6 @@
+     ) {
+         tabs.forEachIndexed { index, tab ->
+             val isSelected = index == selectedIndex
+-            val tint = if (isSelected) selectedColor else unselectedColor
+             val onClick = {
+                 if (isSelected) {
+                     onActiveTabTap()
+@@ -287,7 +285,7 @@
+                 if (!compact) Text(
+                     text = tab.label,
+                     style = tabLabelStyle(),
+-                    color = tint,
++                    color = contentColor,
+                     maxLines = 1,
+                     overflow = TextOverflow.Ellipsis,
+                     // The library's Tab stacks the glyph and the label
+@@ -454,7 +452,7 @@
+             // row shares its width with the tab pill and the Search circle, so
+             // a long line fades out at its end, as Apple's does.
+             Column(Modifier.weight(1f)) {
+-                val secondary = contentColor.copy(alpha = 0.7f)
++                val secondary = contentColor
+                 ExplicitSongTitle(
+                     song = song,
+                     style = titleStyle,
+@@ -556,3 +554,7 @@
+ 
+ /** The expanded play glyph: its triangle about Apple's 15pt tall. */
+ private val EXPANDED_GLYPH_SIZE = 29.dp
++
++// Neutral in both themes, independent of tab ink and optional glow.
++internal fun selectionGlassTint(opacity: Int): Color =
++    Color(0xFF909090).copy(alpha = opacity.coerceIn(0, 100) / 100f)
+--- a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
+@@ -62,6 +62,8 @@
+ import androidx.compose.foundation.LocalIndication
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
+ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.Arrangement
+@@ -107,6 +109,7 @@
+ import androidx.compose.ui.graphics.CompositingStrategy
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.input.pointer.PointerEventPass
+ import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+@@ -854,6 +857,10 @@
+     val livePillTop = livePillCenter.y - livePillSize.height / 2f
+     val livePillRight = livePillCenter.x + livePillSize.width / 2f
+     val livePillBottom = livePillCenter.y + livePillSize.height / 2f
++    val pressArea by rememberUpdatedState(androidx.compose.ui.geometry.Rect(
++        livePillLeft, livePillTop, livePillRight, livePillBottom
++    ))
++    var pressedHere by remember(pill) { mutableStateOf(false) }
+     val scanIconSizePx = with(density) { TAB_ICON_SIZE.toPx() }
+     val scanIconCenterYPx = padTopPx + scanIconSizePx / 2f
+ 
+@@ -916,6 +923,28 @@
+                         .fillMaxWidth()
+                         .onSizeChanged { rowSize = it }
+                         .layerBackdrop(tabRow)
++                        .pointerInput(pill, glassPill, showPill, reduceAnimation) {
++                            if (!glassPill || !showPill || reduceAnimation) return@pointerInput
++                            awaitEachGesture {
++                                val down = awaitFirstDown(
++                                    requireUnconsumed = false, pass = PointerEventPass.Initial
++                                )
++                                if (!pill.isFlat || !pressArea.contains(down.position)) return@awaitEachGesture
++                                // Lift on contact. Do not consume the tab's click or its drag.
++                                pressedHere = true
++                                pill.startDrag()
++                                try {
++                                    do {
++                                        val event = awaitPointerEvent(PointerEventPass.Final)
++                                    } while (event.changes.any { it.pressed })
++                                } finally {
++                                    if (pressedHere) {
++                                        pressedHere = false
++                                        pill.release(currentSelectedTabIndex.coerceAtLeast(0))
++                                    }
++                                }
++                            }
++                        }
+                         .pointerInput(Unit) {
+                             var totalDrag = 0f
+                             var dragStartIndex = currentSelectedTabIndex
+@@ -934,7 +963,7 @@
+                                     direction = if (currentIsRtl) -1f else 1f
+                                     totalDrag = 0f
+                                     dragStartIndex = currentSelectedTabIndex
+-                                    pill.startDrag()
++                                    if (pressedHere) pressedHere = false else pill.startDrag()
+                                 },
+                                 onDragCancel = {
+                                     if (holding) pill.release(currentSelectedTabIndex)
+--- a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt
+@@ -539,8 +539,7 @@
+     val active = !glassPerformance && o.refracts && Build.VERSION.SDK_INT >= 33
+     val backdrop = remember(page,barGlass,tabRow,fillColor,glassPerformance,options,active,motion) {
+         SelectionPillBackdrop(page,barGlass,tabRow,!active || options.bendBar,!active || options.bendIcons) {
+-            if (glassPerformance) fillColor
+-            else fillColor.copy(alpha = fillColor.alpha * (1f - motion.material))
++            fillColor.copy(alpha = fillColor.alpha * (1f - motion.material))
+         }
+     }
+     Box(
+--- a/app/src/main/java/com/music/bitchord/ui/screens/GlassEditor.kt
++++ b/app/src/main/java/com/music/bitchord/ui/screens/GlassEditor.kt
+@@ -31,7 +31,7 @@
+ import com.music.bitchord.ui.icons.BitChordIcons
+ 
+ private val inset = Modifier.padding(horizontal=16.dp)
+-private val colors = listOf(0xe53935,0xff8c28,0x00a882,0x2680ff,0x9359dd,0xffffff,0x000000,0x161619)
++private val colors = listOf(GlassPreferences.DEFAULT_SELECTED_ICON,0xff8c28,0x00a882,0x2680ff,0x9359dd,0xffffff,0x000000,0x161619)
+ private fun hex(value:Int) = value.toString(16).padStart(6,'0').uppercase()
+ 
+ @Composable private fun Note(text:String) {
+@@ -120,7 +120,7 @@
+                     horizontalArrangement=Arrangement.SpaceEvenly) {
+                     tabs.forEachIndexed { i,item ->
+                         IconButton(onClick={tab=i}) { Icon(item.icon,item.label,
+-                            tint=(if(i==tab) state.accent else state.icons)?.let { Color(it or 0xff000000.toInt()) }
++                            tint=(if(i==tab) state.selectedIconRgb else state.icons)?.let { Color(it or 0xff000000.toInt()) }
+                                 ?: com.music.bitchord.ui.components.glassContentColor()) }
+                     }
+                 }
+@@ -163,11 +163,11 @@
+                 SettingsSubRow("Glow",state.glow,{save(state.copy(glow=it))})
+                 if (state.glow) {
+                     SettingsSubRow("Custom glow colour",state.glowColor!=null,{
+-                        save(state.copy(glowColor=if(it) (state.accent ?: 0xe53935) else null))
++                        save(state.copy(glowColor=if(it) state.selectedIconRgb else null))
+                     })
+                     state.glowColor?.let { PaintPicker("Glow colour",it){n->save(state.copy(glowColor=n))} }
+                 }
+-                SettingsSubRow("Custom selected icon",state.accent!=null,{save(state.copy(accent=if(it) 0xe53935 else null))})
++                SettingsSubRow("Custom selected icon",state.accent!=null,{save(state.copy(accent=if(it) GlassPreferences.DEFAULT_SELECTED_ICON else null))})
+                 state.accent?.let { PaintPicker("Selected icon colour",it){n->save(state.copy(accent=n))} }
+                 SettingsSubRow("Custom inactive icons",state.icons!=null,{save(state.copy(icons=if(it) 0x969ca3 else null))})
+                 state.icons?.let { PaintPicker("Inactive icon colour",it){n->save(state.copy(icons=n))} }
+--- a/app/src/main/java/com/music/bitchord/ui/theme/Theme.kt
++++ b/app/src/main/java/com/music/bitchord/ui/theme/Theme.kt
+@@ -2,11 +2,13 @@
+ 
+ import android.app.Activity
+ import androidx.compose.foundation.isSystemInDarkTheme
++import androidx.compose.material3.LocalContentColor
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.darkColorScheme
+ import androidx.compose.material3.lightColorScheme
+ import androidx.compose.material3.Typography
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.SideEffect
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.platform.LocalConfiguration
+@@ -32,7 +34,7 @@
+     surface = Color(0xFF0D0D0F),
+     onSurface = Color.White,
+     surfaceVariant = Color(0xFF1C1C1E),
+-    onSurfaceVariant = Color(0xFF8E8E93),
++    onSurfaceVariant = Color.White,
+     outline = Color(0xFF2C2C2E),
+ )
+ 
+@@ -44,7 +46,7 @@
+     surface = Color(0xFFF7F7F9),
+     onSurface = Color.Black,
+     surfaceVariant = Color(0xFFF2F2F7),
+-    onSurfaceVariant = Color(0xFF6E6E73),
++    onSurfaceVariant = Color.Black,
+     outline = Color(0xFFE5E5EA),
+ )
+ 
+@@ -177,7 +179,11 @@
+             font == AppFont.LEGACY -> LegacyTypography
+             else -> BitChordTypography
+         },
+-        content = content,
++        content = {
++            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
++                content()
++            }
++        },
+     )
+ }
+ 
