@@ -33,6 +33,12 @@ internal object FounderStore {
     private var backup=Celebration()
     var fromLogo by mutableStateOf(false)
         private set
+    private var pendingPlayback=false
+    fun takePlayback():Boolean {
+        if (!pendingPlayback || !open || !fromLogo) return false
+        pendingPlayback=false
+        return true
+    }
     private var owner:String?=null
     private var serial by mutableStateOf("")
     val number:String get() {
@@ -103,6 +109,7 @@ internal object FounderStore {
             consumeHint()
             prefs.edit().putLong(key,earned).putString(key+".number",serial).apply()
         }
+        pendingPlayback=logo
         fromLogo=logo
         demo=previewOnly
         open=true
@@ -184,7 +191,7 @@ internal object FounderStore {
 }
 
 @Composable
-internal fun FounderHost(connected:Boolean, play:(List<com.music.bitchord.data.model.Song>,String)->Boolean) {
+internal fun FounderHost(home:Boolean,connected:Boolean,play:(FounderSet)->Unit) {
     val context=LocalContext.current.applicationContext
     val settings by DriveBackup.settings.collectAsStateWithLifecycle()
     val user=settings.account
@@ -198,9 +205,10 @@ internal fun FounderHost(connected:Boolean, play:(List<com.music.bitchord.data.m
     LaunchedEffect(context,user,local,state.ready,settings.needsSignIn) {
         if (state.ready && user!=null && !settings.needsSignIn) state.sync(context,user,local)
     }
+    FounderPlayback(home,connected,user,play)
     if (state.open) {
         val captured=remember { state.edition }
-        FounderDialog(captured,state.demo,connected,play)
+        FounderDialog(captured,state.demo)
     }
 }
 

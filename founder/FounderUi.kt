@@ -7,7 +7,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +34,6 @@ import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import com.music.bitchord.data.model.Song
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import kotlin.math.roundToInt
@@ -56,18 +54,19 @@ internal fun HomeMark(homeVisible:Boolean) {
     val ink=if(normal.luminance()>.45f) store.edition.foil() else Color(0xff835315)
     val haptics=LocalHapticFeedback.current
     var inView by remember { mutableStateOf(false) }
-    Box(Modifier.height(52.dp).width(if (eligible) 178.dp else 52.dp)
+    Box(Modifier.height(52.dp).width(if (eligible) 216.dp else 52.dp)
         .onGloballyPositioned { coords->inView=coords.boundsInWindow().height>coords.size.height*.8f }
         .then(if (enabled) Modifier.clickable(interactionSource=remember { MutableInteractionSource() },
             indication=null,role=Role.Button,onClickLabel="Open Founder’s Edition") {
               if (!quiet) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
               store.show(previewOnly=store.preview,logo=eligible)
           } else Modifier)) {
-        Icon(painterResource(R.drawable.founder_note),
-            contentDescription=if (enabled) "Podium Air, open Founder’s Edition" else "Podium Air",
-            tint=if (eligible || store.accent!=null) ink else normal,modifier=Modifier.size(52.dp))
         if (eligible && homeVisible && !store.open) {
             Teaser(store.edition.event.hint,ink,inView && !quiet,store.edition.event.fireworks)
+        } else {
+            Icon(painterResource(R.drawable.founder_note),
+                contentDescription=if (enabled) "Podium Air, open Founder’s Edition" else "Podium Air",
+                tint=if (eligible || store.accent!=null) ink else normal,modifier=Modifier.size(52.dp))
         }
     }
 }
@@ -115,7 +114,7 @@ internal fun GoldButton(label:String,foil:Color,enabled:Boolean=true,action:()->
 }
 
 @Composable
-internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,play:(List<Song>,String)->Boolean) {
+internal fun FounderDialog(edition:Edition,preview:Boolean) {
     val store=FounderStore
     val quiet=AppSettings.reduceAnimation.collectAsStateWithLifecycle().value || !ValueAnimator.areAnimatorsEnabled()
     val event=edition.event
@@ -123,7 +122,6 @@ internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,pla
     var ready by remember { mutableStateOf(false) }
     var fallback by remember { mutableStateOf(false) }
     val clock=remember { Animatable(if(quiet) 1.5f else .38f) }
-    val queue=rememberPartyQueue(event,connected,play)
     var panel by remember { mutableIntStateOf(0) }
     val dismiss:()->Unit={ if(panel!=0) panel=0 else store.open=false }
     val timing=(edition.revealMs/2150f).coerceIn(.65f,1.65f)
@@ -208,21 +206,9 @@ internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,pla
                         textAlign=TextAlign.Center,modifier=Modifier.widthIn(max=334.dp))
                     Text("— Prem",color=ivory,fontFamily=FontFamily.Serif,fontStyle=FontStyle.Italic,
                         fontSize=16.sp,modifier=Modifier.padding(vertical=5.dp))
-                    if(event.music && event.tracks.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clip(RoundedCornerShape(15.dp))
-                            .clickable(enabled=finished) {panel=1}.padding(horizontal=6.dp,vertical=4.dp),
-                            verticalAlignment=Alignment.CenterVertically) {
-                            Icon(painterResource(R.drawable.founder_note),null,tint=foil,modifier=Modifier.size(23.dp))
-                            Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
-                                Text(event.album,fontSize=15.sp,color=ivory,fontWeight=FontWeight.SemiBold)
-                                Text(queue.message,fontSize=12.sp,color=Color(0xffc6bfb4),lineHeight=15.sp)
-                            }
-                            Text("›",fontSize=26.sp,color=foil)
-                        }
-                    }
                     if(event.stories) {
                         Spacer(Modifier.height(6.dp))
-                        GoldButton("Instagram Story",foil,finished) { panel=2 }
+                        GoldButton("Instagram Story",foil,finished) { panel=1 }
                     }
                     if(!preview) {
                         Text(if(store.gold) "Restore my colours" else "Use Champagne Gold",color=foil,
@@ -239,11 +225,10 @@ internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,pla
         if(panel!=0) {
             Column(Modifier.fillMaxSize().background(black).systemBarsPadding()
                 .padding(horizontal=22.dp).padding(top=62.dp,bottom=12.dp)) {
-                Text(if(panel==1) event.album else "Instagram Story",fontSize=32.sp,fontFamily=FontFamily.Serif,
+                Text("Instagram Story",fontSize=32.sp,fontFamily=FontFamily.Serif,
                     color=ivory,letterSpacing=(-.9).sp,lineHeight=36.sp)
                 Spacer(Modifier.height(14.dp))
-                if (panel==1) PlaylistPanel(event,queue,foil) { panel=0 }
-                else StoryPanel(edition,number,foil)
+                StoryPanel(edition,number,foil)
             }
         }
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=4.dp),

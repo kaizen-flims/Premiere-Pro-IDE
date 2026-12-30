@@ -34,12 +34,23 @@ once(home,"                item { HomeTitle() }","""                item {
                 }""")
 once(activity,"encoreCard = encore?.card,","encoreCard = encore?.card,\n                                    founderLogo = { "+p+"HomeMark(selectedTab == TAB_HOME && detailStack.isEmpty() && appForeground && !showNowPlaying && route == null) },")
 once(activity,"com.music.bitchord.data.backup.LiveAnnouncement()",
-    "com.music.bitchord.data.backup.LiveAnnouncement()\n                "+p+"""FounderHost(controller != null) { songs, name ->
-                    if (ListenTogether.state.value.inParty || CastController.state.value.casting || controller == null) {
-                        false
-                    } else {
-                        playFrom(songs, 0, QueueSource(name, PlaybackSourceType.QUEUE), fullQueue = true)
-                        true
+    "com.music.bitchord.data.backup.LiveAnnouncement()\n                "+p+"""FounderHost(
+                    selectedTab == TAB_HOME && detailStack.isEmpty() && appForeground && !showNowPlaying && route == null,
+                    controller != null,
+                ) { programme ->
+                    if (!ListenTogether.state.value.inParty && !CastController.state.value.casting && controller != null) {
+                        val label="Founder Edition"
+                        val songs=programme.songs.map {
+                            it.copy(playbackSource=label,playbackSourceType=PlaybackSourceType.BROWSE,
+                                playbackSourceId=programme.browseId)
+                        }
+                        QueueShuffle.disableForNextQueue()
+                        playFrom(
+                            songs, 0, QueueSource(label, PlaybackSourceType.BROWSE, programme.browseId),
+                            boundedContext=programme.continuation != null,
+                            continuationToken=programme.continuation,
+                            fullQueue=programme.continuation==null && songs.size <= ChristmasProgress.FULL_QUEUE_MAX,
+                        )
                     }
                 }""")
 once(settings,"                        title = accountTitle,","                        title = accountTitle,\n                        badge = "+p+"FounderStore.showBadge,")
