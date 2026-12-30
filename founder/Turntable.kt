@@ -26,6 +26,7 @@ internal class Turntable(
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     @Volatile var roomOpacity = 0f
     @Volatile var rotating = false
+    @Volatile var parked = false
     private var engine: Engine? = null
     private var previous = 0f
     private var lastTime = 0L
@@ -148,7 +149,7 @@ internal class Turntable(
                 while (running) {
                     val now=System.nanoTime()
                     val stamp=revision
-                    if (!visibleNow || (quiet && seen==stamp)) {
+                    if (!visibleNow || (!first && parked) || (quiet && seen==stamp)) {
                         prev=now
                         sleep(45)
                         continue

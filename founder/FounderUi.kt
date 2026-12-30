@@ -122,14 +122,14 @@ internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,pla
     val foil=edition.foil()
     var ready by remember { mutableStateOf(false) }
     var fallback by remember { mutableStateOf(false) }
-    val clock=remember { Animatable(if(quiet) 1.5f else 0f) }
+    val clock=remember { Animatable(if(quiet) 1.5f else .38f) }
     val queue=rememberPartyQueue(event,connected,play)
     var panel by remember { mutableIntStateOf(0) }
     val dismiss:()->Unit={ if(panel!=0) panel=0 else store.open=false }
     val timing=(edition.revealMs/2150f).coerceIn(.65f,1.65f)
     LaunchedEffect(quiet) {
         if (quiet) { clock.snapTo(1.5f); delay(1550) }
-        else clock.animateTo(3.17f,tween(3170,easing=LinearEasing))
+        else clock.animateTo(3.17f,tween(3020,easing=LinearEasing))
         snapshotFlow { ready }.first { it }
         if (quiet) clock.snapTo(6.55f)
         else clock.animateTo(6.55f,tween((3380*timing).roundToInt(),easing=LinearEasing))
@@ -148,6 +148,14 @@ internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,pla
         val w=maxWidth
         val h=maxHeight
         val discSize=if(wide) minOf(w*.51f,h*.86f) else minOf(w,h*.46f)
+        // Reserve the complete wordmark strip even for large status bar cutouts.
+        // The wax occupies 82% of the GL square. Center that visible profile
+        // between the header and the letter after the full-size entrance.
+        val safeTop=WindowInsets.statusBars.asPaddingValues().calculateTopPadding()+54.dp
+        val safeBottom=if (wide) h-WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else h*.503f
+        val clearance=(safeBottom-safeTop).coerceAtLeast(1.dp)
+        val landingScale=(clearance.value/(discSize.value*.83f)).coerceIn(.1f,1f)
+        val restingY=(safeTop+clearance*.5f)-h*.5f
         if (!finished) FireworkShow(event,clock.asState(),foil,quiet)
         Box(Modifier.align(Alignment.Center).size(discSize).graphicsLayer {
             val t=clock.value
@@ -155,7 +163,10 @@ internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,pla
             val left=(1f-glide)*(1f-glide)*(1f-1.18f*glide)
             val place=smooth((t-4.42f)/1.25f)
             translationX=if(t<=3.17f) 0f else -w.toPx()*(left*1.07f + if (wide) place*.248f else 0f)
-            translationY=if(wide) place*14.dp.toPx() else place*(h.toPx()*-.235f + 7.dp.toPx())
+            translationY=place*restingY.toPx()
+            val zoom=1f-place*(1f-landingScale)
+            scaleX=zoom
+            scaleY=zoom
             alpha=if(t<=3.17f) .0001f else 1f
         }) {
             if(!fallback) key(quiet) {
@@ -163,7 +174,8 @@ internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,pla
                     update={ v->
                         v.roomOpacity=smooth((clock.value-4.57f)/1.24f)
                         v.rotating=clock.value>=4.08f && !quiet && panel==0
-                        v.isEnabled=finished
+                        v.parked=panel!=0 || clock.value<=3.17f
+                        v.isEnabled=finished && panel==0
                     },modifier=Modifier.fillMaxSize())
             } else {
                 Canvas(Modifier.fillMaxSize()) {
@@ -236,7 +248,7 @@ internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,pla
         }
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=4.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            if(face) {
+            if(finished) {
                 Icon(painterResource(R.drawable.founder_note),null,tint=ivory,modifier=Modifier.size(25.dp))
                 Spacer(Modifier.width(7.dp))
                 Text("Podium Air",color=ivory,fontWeight=FontWeight.SemiBold,fontSize=16.sp)

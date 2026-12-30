@@ -125,7 +125,7 @@ internal fun ColumnScope.StoryPanel(edition:Edition,number:String,foil:Color) {
             try {
                 val file=if(!video) checkNotNull(still)
                     else (clip ?: renderStory(app,number,edition,true) { percent=it }.also { clip=it })
-                if(direct && id!=null) {
+                if(direct) {
                     try { ctx.startActivity(instagram(ctx,file,video,id)) }
                     catch (e:Exception) { manual=true; message="Instagram didn’t open. Save the Story and choose it in Instagram." }
                 } else if(Build.VERSION.SDK_INT>=29) {

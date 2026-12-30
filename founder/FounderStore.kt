@@ -34,12 +34,18 @@ internal object FounderStore {
     var fromLogo by mutableStateOf(false)
         private set
     private var owner:String?=null
-    private var guestId=""
+    private var serial by mutableStateOf("")
     val number:String get() {
         if (!unlocked || demo) return "PREVIEW"
-        val seed="podium-27/"+(owner ?: guestId)+"/"+earned
-        val digits=java.util.UUID.nameUUIDFromBytes(seed.toByteArray()).mostSignificantBits.ushr(16)
-        return (digits % 1000000000000L).toString().padStart(12,'0').chunked(4).joinToString(" ")
+        return serial.chunked(4).joinToString(" ")
+    }
+    private fun newNumber():String =
+        (java.util.UUID.randomUUID().leastSignificantBits.ushr(2)%1000000000000L).toString().padStart(12,'0')
+    private fun legacyNumber(account:String,stamp:Long):String {
+        // A 2.4.4 award had no number. Recreate the same fallback on each device.
+        val name=("podium-27/"+account+"/"+stamp).toByteArray()
+        val bits=java.util.UUID.nameUUIDFromBytes(name).leastSignificantBits.ushr(2)
+        return (bits%1000000000000L).toString().padStart(12,'0')
     }
     private lateinit var prefs:SharedPreferences
     val unlocked get() = ready && earned>0L
@@ -53,9 +59,6 @@ internal object FounderStore {
         prefs=ctx.getSharedPreferences("podium_founder_27",Context.MODE_PRIVATE)
         if (ready && account!=owner) open=false
         owner=account
-        guestId=prefs.getString("installation",null) ?: java.util.UUID.randomUUID().toString().also {
-            prefs.edit().putString("installation",it).apply()
-        }
         backup=ctx.assets.open("founder/celebration.json").bufferedReader().use {
             Celebration.decode(Json.parseToJsonElement(it.readText()).jsonObject, Celebration())
         }
@@ -65,10 +68,15 @@ internal object FounderStore {
             val edit=prefs.edit()
             if (!prefs.contains(key)) {
                 edit.putLong(key,guest).putBoolean(key+".gold",prefs.getBoolean("edition.local.gold",false))
+                edit.putString(key+".number",prefs.getString("edition.local.number",null) ?: newNumber())
             }
-            edit.remove("edition.local").remove("edition.local.gold").apply()
+            edit.remove("edition.local").remove("edition.local.gold").remove("edition.local.number").apply()
         }
         earned=prefs.getLong(key,0L)
+        serial=if(earned==0L) "" else prefs.getString(key+".number",null)
+            ?: (account?.let { legacyNumber(it,earned) } ?: newNumber()).also {
+                prefs.edit().putString(key+".number",it).apply()
+            }
         hinted=prefs.getBoolean(key+".hint",false)
         gold=prefs.getBoolean(key+".gold",false)
         val raw=prefs.getString("config",null)
@@ -90,9 +98,10 @@ internal object FounderStore {
             if (!edition.canPreview(time)) return
         } else if (!unlocked) {
             if (!edition.active(time)) return
+            serial=newNumber()
             earned=time
             consumeHint()
-            prefs.edit().putLong(key,earned).apply()
+            prefs.edit().putLong(key,earned).putString(key+".number",serial).apply()
         }
         fromLogo=logo
         demo=previewOnly
@@ -133,21 +142,38 @@ internal object FounderStore {
     suspend fun sync(ctx:Context, account:String, local:Long) {
         val path="/rest/v1/podium_founder_unlocks"
         val id=key
-        if (local>0L && prefs.getLong(id+".synced",0)==local) return
+        if (local>0L && prefs.getLong(id+".numbered",0)==local) return
+        var collision=false
         while (currentCoroutineContext().isActive && account==owner) {
             try {
                 val token=CloudAuth.token(ctx,account)
-                val remote=Json.parseToJsonElement(CloudApi.request(path+"?select=earned_ms&limit=1",token))
-                    .jsonArray.firstOrNull()?.jsonObject?.get("earned_ms")?.jsonPrimitive?.long
+                val row=Json.parseToJsonElement(CloudApi.request(path+"?select=earned_ms,edition_number&limit=1",token))
+                    .jsonArray.firstOrNull()?.jsonObject
+                val remote=row?.get("earned_ms")?.jsonPrimitive?.long
                 if (owner!=account || account!=DriveBackup.settings.value.account) return
                 if (remote!=null && remote>0) {
-                    prefs.edit().putLong(id,remote).putLong(id+".synced",remote).apply()
+                    serial=row?.get("edition_number")?.jsonPrimitive?.contentOrNull ?: legacyNumber(account,remote)
+                    prefs.edit().putLong(id,remote).putLong(id+".numbered",remote)
+                        .putString(id+".number",serial).apply()
                     earned=remote
                     return
                 }
                 if (local>0L) {
-                    CloudApi.request(path,token,buildJsonObject { put("earned_ms",local) })
-                    prefs.edit().putLong(id+".synced",local).apply()
+                    if (collision) {
+                        serial=newNumber()
+                        prefs.edit().putString(id+".number",serial).apply()
+                        collision=false
+                    }
+                    try {
+                        CloudApi.request(path,token,buildJsonObject { put("earned_ms",local);put("edition_number",serial) })
+                    } catch (conflict:CloudApi.CloudError) {
+                        if (conflict.code!=409) throw conflict
+                        // Recover concurrent claims on another device before allocating a new number.
+                        collision=true
+                        delay(950)
+                        continue
+                    }
+                    prefs.edit().putLong(id+".numbered",local).apply()
                     return
                 }
                 delay(600000L)

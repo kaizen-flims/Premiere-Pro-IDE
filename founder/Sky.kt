@@ -34,11 +34,11 @@ private class Spark(seed:Int) {
 }
 private data class Shot(val x:Float,val y:Float,val delay:Float,val reach:Float,val hue:Color,val count:Int)
 private val sequence=listOf(
-    Shot(.31f,.22f,-.21f,.315f,champagne,114),
-    Shot(.83f,.29f,.10f,.218f,pale,82),
+    Shot(.29f,.235f,-.33f,.34f,champagne,114),
+    Shot(.80f,.29f,.10f,.248f,pale,82),
     Shot(.08f,.67f,.45f,.22f,peach,98),
     Shot(.74f,.77f,.62f,.33f,champagne,149),
-    Shot(.54f,.115f,.99f,.16f,warm,62),
+    Shot(.54f,.156f,.94f,.205f,warm,62),
     Shot(.18f,.81f,1.32f,.19f,pale,74),
     Shot(.89f,.56f,1.49f,.20f,peach,75),
     Shot(.47f,.24f,1.76f,.38f,champagne,158),
@@ -56,7 +56,7 @@ private fun DrawScope.flare(p:Offset,r:Float,light:Color,energy:Float) {
 
 private fun DrawScope.display(c:Offset,age:Float,r:Float,hue:Color,n:Int,seed:Int,little:Boolean) {
     if(age<-.53f || age>2.2f)return
-    val k=if(little) .75.dp.toPx() else 1.04.dp.toPx()
+    val k=if(little) .75.dp.toPx() else 1.28.dp.toPx()
     if(age<0f) {
         fun point(q:Float)=Offset(c.x-sin(q*1.8f)*r*.31f,c.y+r*1.42f*q*q)
         for(i in 0..16) {
@@ -82,15 +82,15 @@ private fun DrawScope.display(c:Offset,age:Float,r:Float,hue:Color,n:Int,seed:In
             return Offset(c.x+d*s.vx+q*q*r*.034f,c.y+d*s.vy+q*q*r*.251f)
         }
         val end=point(a)
-        val intensity=unit(1.25f-.82f*a)*(.72f+.28f*cos(a*24f+i*1.82f))
+        val intensity=unit(1.5f-.94f*a)*(.81f+.19f*cos(a*24f+i*1.82f))
         val col=if(i%5==0) warm else hue
         val w=k*(.61f+s.point*.84f)*depth
-        val step=(.036f+.061f*s.point)*min(1f,a*7f)
+        val step=(.048f+.068f*s.point)*min(1f,a*7f)
         for (j in 0 until (if(little) 1 else 3)) {
             val u=(a-step*j).coerceAtLeast(0f)
-            drawLine(col.copy(alpha=intensity*(.76f-j*.27f)),point(u),point((u-step).coerceAtLeast(0f)),w,StrokeCap.Round)
+            drawLine(col.copy(alpha=intensity*(.92f-j*.31f)),point(u),point((u-step).coerceAtLeast(0f)),w,StrokeCap.Round)
         }
-        if(s.point>.76f)drawCircle(col.copy(alpha=.13f*intensity),w*2.24f,end)
+        if(s.point>.66f)drawCircle(col.copy(alpha=.16f*intensity),w*2.46f,end)
         drawCircle(col.copy(alpha=intensity),w*.78f,end)
     }
 }
@@ -143,7 +143,7 @@ internal fun FireworkShow(event:Celebration,clock:State<Float>,foil:Color,quiet:
         }
         Column(Modifier.fillMaxWidth().padding(horizontal=19.dp).graphicsLayer {
             val t=clock.value
-            alpha=smooth((t-.27f)/.55f)*(1f-smooth((t-2.7f)/.59f))
+            alpha=smooth((t-.16f)/.58f)*(1f-smooth((t-2.7f)/.59f))
             translationY=(1f-smooth((t-.27f)/.81f))*16.dp.toPx()
         },horizontalAlignment=Alignment.CenterHorizontally) {
             Text("2 0 2 7",color=foil,fontSize=13.sp,letterSpacing=3.sp,fontWeight=FontWeight.Medium)
