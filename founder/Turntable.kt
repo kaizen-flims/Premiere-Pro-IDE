@@ -24,6 +24,8 @@ internal class Turntable(
     context: Context, private val campaign: Edition, private val quiet: Boolean,
     private val onFirstFrame: () -> Unit, private val onFailure: () -> Unit,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
+    @Volatile var roomOpacity = 0f
+    @Volatile var rotating = false
     private var engine: Engine? = null
     private var previous = 0f
     private var lastTime = 0L
@@ -37,6 +39,7 @@ internal class Turntable(
     @Volatile private var revision = 0L
 
     init {
+        isOpaque=false
         surfaceTextureListener = this
         isClickable = true
         contentDescription = "Spin the gold record"
@@ -125,7 +128,7 @@ internal class Turntable(
             try {
                 check(eglInitialize(display,null,0,null,0))
                 val attrs=intArrayOf(EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,
-                    EGL_DEPTH_SIZE,16,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,0x40,EGL_NONE)
+                    EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,16,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,0x40,EGL_NONE)
                 val configs=arrayOfNulls<EGLConfig>(1)
                 check(eglChooseConfig(display,attrs,0,configs,0,1,IntArray(1),0))
                 val config=checkNotNull(configs[0])
@@ -158,13 +161,12 @@ internal class Turntable(
                         val decay=exp(-1.75f*dt)
                         val spin=fling
                         offset+=spin*(1f-decay)/1.75f
+                        if (rotating) offset-=dt*.92f
                         if (!holding && revision==stamp) fling=spin*decay
                     }
                     tilt+=(lean-tilt)*(1f-exp(-10f*dt))
                     val p=if (quiet) 1f else (elapsed*1000f/campaign.revealMs).coerceIn(0f,1f)
-                    // Start nearly edge-on, pivot into the light and settle.
-                    val left=1f-p
-                    val ease=1f-left*left*(1f-1.29f*p)
+                    // The cutout arrives face up. The mesh keeps its angular velocity on handoff.
                     val (ww,hh)=extent
                     val scale=min(1f,renderer.frameLimit/max(ww,hh))
                     if (priorSize != extent) {
@@ -175,7 +177,7 @@ internal class Turntable(
                     val actualW=buf[0]
                     eglQuerySurface(display,surface,EGL_HEIGHT,buf,0)
                     val actualH=buf[0]
-                    renderer.draw(actualW,actualH,if (quiet) 2.5f else elapsed,drag+offset,tilt,ease,campaign,quiet)
+                    renderer.draw(actualW,actualH,if (quiet) 2.5f else elapsed,drag+offset,tilt,1f,campaign,quiet,if (quiet) 1f else roomOpacity)
                     check(eglSwapBuffers(display,surface))
                     if (first) {
                         first=false
@@ -204,7 +206,7 @@ internal class Turntable(
     }
 }
 
-private class Pressing(private val ctx: Context) {
+internal class Pressing(private val ctx: Context) {
     // A software driver executes fragment programs on the CPU. Keep the
     // centre label sharp while reducing sample counts in the dim backdrop.
     private val software=listOf("SwiftShader","llvmpipe","softpipe","Software Rasterizer").any {
@@ -247,15 +249,18 @@ private class Pressing(private val ctx: Context) {
         private fun location(key:String)=glGetUniformLocation(id,key)
         private val motion=location("motion")
         private val screen=location("viewInfo")
+        private val fade=location("backdropFade")
 
         fun draw(count:Int,instances:Int) {
             glUseProgram(id)
+            if (fade>=0) glUniform1f(fade,visibility)
             if (motion>=0) glUniform4f(motion,time,angle,tilt,progress)
             if (screen>=0) glUniform4f(screen,aspect,pressing,segments.toFloat(),relief.toFloat())
             glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,count,instances)
         }
     }
 
+    private var visibility=1f
     private var time=0f
     private var angle=0f
     private var tilt=0f
@@ -274,6 +279,7 @@ private class Pressing(private val ctx: Context) {
     private var bgWidth=0
     private var bgHeight=0
     private var bgTime=-1f
+    private var lastVisibility=-1f
     private var bgPhase=-1f
     private var bgTilt=-1f
 
@@ -364,8 +370,9 @@ private class Pressing(private val ctx: Context) {
         check(glGetError()==GL_NO_ERROR) { "OpenGL initialization" }
     }
 
-    fun draw(w:Int,h:Int,seconds:Float,angle:Float,tilt:Float,phase:Float,edition:Edition,quiet:Boolean) {
+    fun draw(w:Int,h:Int,seconds:Float,angle:Float,tilt:Float,phase:Float,edition:Edition,quiet:Boolean,opacity:Float) {
         if (w<=0 || h<=0) return
+        visibility=opacity.coerceIn(0f,1f)
         time=seconds
         this.angle=angle
         this.tilt=tilt
@@ -387,7 +394,7 @@ private class Pressing(private val ctx: Context) {
             bgWidth=bw
             bgHeight=bh
         }
-        if (resized || abs(bgPhase-progress)>.024f || abs(bgTilt-tilt)>.045f ||
+        if (resized || visibility!=lastVisibility || abs(bgPhase-progress)>.024f || abs(bgTilt-tilt)>.045f ||
             time-bgTime >= (if (software) .52f else .067f)) {
             glBindFramebuffer(GL_FRAMEBUFFER,shadow)
             glActiveTexture(GL_TEXTURE2)
@@ -403,6 +410,7 @@ private class Pressing(private val ctx: Context) {
             bgTime=time
             bgTilt=tilt
             bgPhase=progress
+            lastVisibility=visibility
         }
         glBindFramebuffer(GL_READ_FRAMEBUFFER,background)
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0)
@@ -411,7 +419,7 @@ private class Pressing(private val ctx: Context) {
         glViewport(0,0,w,h)
         glClear(GL_DEPTH_BUFFER_BIT)
         waxPass.draw((segments+1)*2,14)
-        if (!quiet && edition.dust>0) {
+        if (!quiet && visibility>.01f && edition.dust>0) {
             glEnable(GL_BLEND)
             glBlendFunc(GL_ONE,GL_ONE)
             glDepthMask(false)
@@ -420,5 +428,20 @@ private class Pressing(private val ctx: Context) {
             glDisable(GL_BLEND)
         }
         check(glGetError()==GL_NO_ERROR) { "OpenGL frame" }
+    }
+
+    // Reuse the same 3D mesh, label, lighting, bevels and turn angle on an EGL export surface.
+    fun story(edition:Edition,phase:Float) {
+        val theta=phase*(2.0*PI).toFloat()
+        time=2.1f+1.32f*sin(theta)
+        angle=-2f*theta
+        tilt=.16f*cos(theta)
+        aspect=1f
+        pressing=edition.pressing.toFloat()
+        progress=1f
+        glEnable(GL_DEPTH_TEST)
+        glClear(GL_DEPTH_BUFFER_BIT)
+        waxPass.draw((segments+1)*2,14)
+        check(glGetError()==GL_NO_ERROR) { "Story mesh" }
     }
 }

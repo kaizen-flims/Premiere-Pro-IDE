@@ -13,7 +13,7 @@ code=app/"founder"
 assets=main/"assets/founder"
 for d in [code,assets]: d.mkdir(parents=True,exist_ok=True)
 for f in src.glob("*.kt"): shutil.copyfile(f,code/f.name)
-for name in ("disc.vert","disc.frag"): shutil.copyfile(src/name,assets/name)
+for name in ("disc.vert","disc.frag","celebration.json"): shutil.copyfile(src/name,assets/name)
 
 def once(path,old,new):
     s=path.read_text()
@@ -32,9 +32,16 @@ once(home,"                item { HomeTitle() }","""                item {
                             founderLogo()
                         }
                 }""")
-once(activity,"encoreCard = encore?.card,","encoreCard = encore?.card,\n                                    founderLogo = { "+p+"HomeMark() },")
+once(activity,"encoreCard = encore?.card,","encoreCard = encore?.card,\n                                    founderLogo = { "+p+"HomeMark(selectedTab == TAB_HOME && detailStack.isEmpty() && appForeground && !showNowPlaying && route == null) },")
 once(activity,"com.music.bitchord.data.backup.LiveAnnouncement()",
-    "com.music.bitchord.data.backup.LiveAnnouncement()\n                "+p+"FounderHost()")
+    "com.music.bitchord.data.backup.LiveAnnouncement()\n                "+p+"""FounderHost(controller != null) { songs, name ->
+                    if (ListenTogether.state.value.inParty || CastController.state.value.casting || controller == null) {
+                        false
+                    } else {
+                        playFrom(songs, 0, QueueSource(name, PlaybackSourceType.QUEUE), fullQueue = true)
+                        true
+                    }
+                }""")
 once(settings,"                        title = accountTitle,","                        title = accountTitle,\n                        badge = "+p+"FounderStore.showBadge,")
 once(settings,'            Text(\n                text = "Made with ❤️ by Prem",','            '+p+'FounderBadge()\n            Text(\n                text = "Made with ❤️ by Prem",')
 anchor="        if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.appearance)) {"
@@ -87,3 +94,7 @@ alt=alias.replace('.LauncherDefault','.LauncherFounder').replace('android:enable
 assert 'android:enabled="false"' in alt and 'founder_icon' in alt
 once(manifest,alias,alias+"\n        "+alt)
 print("Installed Founder's Edition, scheduled Home entry, account badge, optional icon and native GL scene.")
+
+once(manifest, "<queries>", '<queries>\n        <package android:name="com.instagram.android" />')
+filepaths=main/"res/xml/file_paths.xml"
+assert 'path="shared/"' in filepaths.read_text()

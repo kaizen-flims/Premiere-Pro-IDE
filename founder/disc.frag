@@ -4,6 +4,7 @@ precision highp int;
 
 
 uniform vec4 motion;
+uniform float backdropFade;
 uniform vec4 viewInfo;
 uniform sampler2D stamp;
 uniform sampler2D room;
@@ -107,7 +108,7 @@ color=vec4(1.);
         c*=1.-.76*sat(length(pos.xy)*.58);
     vec3 rgb=finish(c);
     rgb+=vec3((grain(gl_FragCoord.xy)-.5)*.012);
-    color=vec4(rgb,1.);
+    color=vec4(rgb*backdropFade,backdropFade);
 
 #endif
 #ifdef WAX_PASS
@@ -169,7 +170,7 @@ color=vec4(1.);
 
 
         float g=exp(-dot(xy,xy)*4.4);
-        color=vec4(vec3(1.,.77,.39)*g*mote.x*(.54+1.1*mote.y),1.);
+        color=vec4(vec3(1.,.77,.39)*g*mote.x*(.54+1.1*mote.y)*backdropFade,0.);
 
 #endif
 }

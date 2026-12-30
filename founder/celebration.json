@@ -1,0 +1,96 @@
+{
+  "greeting": "Happy New Year",
+  "signature": "by Prem",
+  "tap_hint": "Tap me!",
+  "preview_home": true,
+  "fireworks": true,
+  "playlist_enabled": true,
+  "stories_enabled": true,
+  "playlist_title": "December to Forever",
+  "tracks": [
+    {
+      "title": "End of Beginning",
+      "artist": "Djo"
+    },
+    {
+      "title": "Happy New Year",
+      "artist": "ABBA"
+    },
+    {
+      "title": "Last Christmas",
+      "artist": "Wham!"
+    },
+    {
+      "title": "Christmas Lights",
+      "artist": "Coldplay"
+    },
+    {
+      "title": "Snowman",
+      "artist": "Sia"
+    },
+    {
+      "title": "Christmas Time Is Here",
+      "artist": "Vince Guaraldi Trio"
+    },
+    {
+      "title": "Let It Snow! Let It Snow! Let It Snow!",
+      "artist": "Dean Martin"
+    },
+    {
+      "title": "It’s Beginning to Look a Lot Like Christmas",
+      "artist": "Michael Bublé"
+    },
+    {
+      "title": "Christmas in Harlem",
+      "artist": "Kanye West"
+    },
+    {
+      "title": "Wonderful Christmastime",
+      "artist": "Paul McCartney"
+    },
+    {
+      "title": "White Winter Hymnal",
+      "artist": "Fleet Foxes"
+    },
+    {
+      "title": "New Year’s Day",
+      "artist": "Taylor Swift"
+    },
+    {
+      "title": "My Kind of Woman",
+      "artist": "Mac DeMarco"
+    },
+    {
+      "title": "Pink + White",
+      "artist": "Frank Ocean"
+    },
+    {
+      "title": "911 / Mr. Lonely",
+      "artist": "Tyler, the Creator"
+    },
+    {
+      "title": "Everything in Its Right Place",
+      "artist": "Radiohead"
+    },
+    {
+      "title": "Rapp Snitch Knishes",
+      "artist": "MF DOOM"
+    },
+    {
+      "title": "Good Life",
+      "artist": "Kanye West"
+    },
+    {
+      "title": "Midnight City",
+      "artist": "M83"
+    },
+    {
+      "title": "One More Time",
+      "artist": "Daft Punk"
+    },
+    {
+      "title": "Auld Lang Syne",
+      "artist": "Traditional"
+    }
+  ]
+}

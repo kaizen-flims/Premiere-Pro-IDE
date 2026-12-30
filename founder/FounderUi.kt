@@ -15,8 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -32,90 +30,44 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.components.pressGlass
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
+import com.music.bitchord.data.model.Song
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import kotlin.math.roundToInt
 
 private val black=Color(0xFF080706)
 private val ivory=Color(0xFFFFFAF0)
 private val line=Color(0x38FFE2A6)
 private fun Edition.foil()=Color(accent or 0xff000000.toInt())
 
-private object HintPlace:PopupPositionProvider {
-    override fun calculatePosition(anchorBounds:IntRect, windowSize:IntSize,
-        layoutDirection:LayoutDirection, popupContentSize:IntSize):IntOffset {
-        val gap=anchorBounds.width/5
-        val x=if (layoutDirection==LayoutDirection.Ltr) anchorBounds.left else anchorBounds.right-popupContentSize.width
-        return IntOffset(x.coerceIn(0,(windowSize.width-popupContentSize.width).coerceAtLeast(0)),
-            (anchorBounds.bottom+gap).coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0)))
-    }
-}
 
 @Composable
-internal fun HomeMark() {
+internal fun HomeMark(homeVisible:Boolean) {
     val store=FounderStore
-    val live=store.active
-    val enabled=live || store.unlocked
+    val eligible=store.active || (store.preview && store.edition.event.homePreview)
+    val enabled=eligible || store.unlocked
     val quiet=AppSettings.reduceAnimation.collectAsStateWithLifecycle().value || !ValueAnimator.areAnimatorsEnabled()
     val normal=MaterialTheme.colorScheme.onBackground
-    val foil=store.edition.foil()
+    val ink=if(normal.luminance()>.45f) store.edition.foil() else Color(0xff835315)
     val haptics=LocalHapticFeedback.current
-    val shimmer=remember { Animatable(-1f) }
-    var showing by remember { mutableStateOf(false) }
-    val eligible=live && !store.unlocked
-    LaunchedEffect(eligible,quiet) {
-        if (!eligible || quiet) { shimmer.snapTo(-1f); return@LaunchedEffect }
-        while (isActive) {
-            shimmer.snapTo(-1f)
-            shimmer.animateTo(2f,tween(1400,easing=LinearEasing))
-            delay(13600L)
-        }
-    }
-    LaunchedEffect(eligible) {
-        if (eligible && !store.hinted) {
-            delay(380)
-            if (!store.hinted) {
-                showing=true
-                store.consumeHint()
-                delay(store.edition.hintSeconds*1000L)
-            }
-        }
-        showing=false
-    }
-    Box(Modifier.size(52.dp)) {
-        Icon(
-            painter=painterResource(R.drawable.founder_note),
+    var inView by remember { mutableStateOf(false) }
+    Box(Modifier.height(52.dp).width(if (eligible) 178.dp else 52.dp)
+        .onGloballyPositioned { coords->inView=coords.boundsInWindow().height>coords.size.height*.8f }
+        .then(if (enabled) Modifier.clickable(interactionSource=remember { MutableInteractionSource() },
+            indication=null,role=Role.Button,onClickLabel="Open Founder’s Edition") {
+              if (!quiet) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+              store.show(previewOnly=store.preview,logo=eligible)
+          } else Modifier)) {
+        Icon(painterResource(R.drawable.founder_note),
             contentDescription=if (enabled) "Podium Air, open Founder’s Edition" else "Podium Air",
-            tint=if (eligible || store.accent!=null) foil else normal,
-            modifier=Modifier.fillMaxSize()
-                .then(if (enabled) Modifier.pressGlass(bareSymbol=true)
-                    .clickable(interactionSource=remember { MutableInteractionSource() },indication=null,
-                        role=Role.Button) {
-                        if (!quiet) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        store.show()
-                    } else Modifier)
-                .then(if (eligible && !quiet) Modifier
-                    .graphicsLayer { compositingStrategy=CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        val x=shimmer.value*size.width
-                        val w=size.width*.50f
-                        drawRect(Brush.linearGradient(listOf(Color.Transparent,ivory,Color.Transparent),
-                            Offset(x-w,0f),Offset(x+w,size.height*.48f)),blendMode=BlendMode.SrcAtop)
-                    } else Modifier)
-        )
-        if (eligible && showing) Popup(popupPositionProvider=HintPlace) {
-            Text(store.edition.hint, color=ivory, fontSize=14.sp, lineHeight=19.sp,
-                fontWeight=FontWeight.Medium,
-                modifier=Modifier.widthIn(max=282.dp).padding(4.dp)
-                    .shadow(12.dp,RoundedCornerShape(22.dp))
-                    .background(Color(0xF5221D17),RoundedCornerShape(22.dp))
-                    .border(.75.dp,line,RoundedCornerShape(22.dp)).padding(horizontal=17.dp,vertical=13.dp))
+            tint=if (eligible || store.accent!=null) ink else normal,modifier=Modifier.size(52.dp))
+        if (eligible && homeVisible && !store.open) {
+            Teaser(store.edition.event.hint,ink,inView && !quiet,store.edition.event.fireworks)
         }
     }
 }
@@ -151,111 +103,155 @@ internal fun IconChoice() {
     }
 }
 
+
 @Composable
-internal fun FounderDialog(edition:Edition,preview:Boolean) {
+internal fun GoldButton(label:String,foil:Color,enabled:Boolean=true,action:()->Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(CircleShape)
+        .background(Brush.linearGradient(listOf(Color(0xffffedc8),foil,Color(0xffd9ad6a))))
+        .clickable(role=Role.Button,enabled=enabled,onClick=action)
+        .padding(horizontal=15.dp,vertical=12.dp),contentAlignment=Alignment.Center) {
+        Text(label,fontWeight=FontWeight.SemiBold,color=Color(0xff211507),fontSize=16.sp,textAlign=TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun FounderDialog(edition:Edition,preview:Boolean,connected:Boolean,play:(List<Song>,String)->Boolean) {
     val store=FounderStore
     val quiet=AppSettings.reduceAnimation.collectAsStateWithLifecycle().value || !ValueAnimator.areAnimatorsEnabled()
+    val event=edition.event
     val foil=edition.foil()
     var ready by remember { mutableStateOf(false) }
     var fallback by remember { mutableStateOf(false) }
-    val fade=remember { Animatable(if (quiet) 1f else 0f) }
-    LaunchedEffect(ready) {
-        if (ready && !quiet) fade.animateTo(1f,tween(650,delayMillis=edition.revealMs/4,easing=FastOutSlowInEasing))
+    val clock=remember { Animatable(if(quiet) 1.5f else 0f) }
+    val queue=rememberPartyQueue(event,connected,play)
+    var panel by remember { mutableIntStateOf(0) }
+    val dismiss:()->Unit={ if(panel!=0) panel=0 else store.open=false }
+    val timing=(edition.revealMs/2150f).coerceIn(.65f,1.65f)
+    LaunchedEffect(quiet) {
+        if (quiet) { clock.snapTo(1.5f); delay(1550) }
+        else clock.animateTo(3.17f,tween(3170,easing=LinearEasing))
+        snapshotFlow { ready }.first { it }
+        if (quiet) clock.snapTo(6.55f)
+        else clock.animateTo(6.55f,tween((3380*timing).roundToInt(),easing=LinearEasing))
     }
     LaunchedEffect(Unit) {
-        delay(12000)
-        if (!ready) { fallback=true; ready=true }
+        delay(10000)
+        if(!ready) { fallback=true;ready=true }
     }
-    Dialog(onDismissRequest={ store.open=false },
-        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(black)) {
-            val landscape=maxWidth>maxHeight
-            val narrow=maxWidth<365.dp || landscape
-            // Reserve a real strip for the wordmark, including tall cutouts.
-            // Leave the whole vinyl surface touchable below the close button.
-            val recordSize=if (landscape) Modifier.fillMaxHeight().fillMaxWidth(.49f)
-                .statusBarsPadding().navigationBarsPadding().padding(top=44.dp)
-                else Modifier.fillMaxWidth().fillMaxHeight(.552f).statusBarsPadding().padding(top=44.dp)
-            Box(recordSize.align(if (landscape) Alignment.CenterStart else Alignment.TopCenter)) {
-                if (!fallback) key(quiet) {
-                    AndroidView(factory={ ctx ->
-                        Turntable(ctx,edition,quiet,{ready=true},{fallback=true;ready=true})
-                    }, modifier=Modifier.fillMaxSize())
-                } else {
-                    Icon(painterResource(R.drawable.founder_note),null,modifier=Modifier.align(Alignment.Center)
-                        .fillMaxSize(.48f),tint=foil)
+    val face by remember { derivedStateOf { clock.value>=4.9f } }
+    val finished by remember { derivedStateOf { clock.value>=6.5f } }
+    val number=store.number
+    Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false,
+        decorFitsSystemWindows=false,dismissOnClickOutside=false)) {
+      BoxWithConstraints(Modifier.fillMaxSize().background(black)) {
+        val wide=maxWidth>maxHeight
+        val w=maxWidth
+        val h=maxHeight
+        val discSize=if(wide) minOf(w*.51f,h*.86f) else minOf(w,h*.46f)
+        if (!finished) FireworkShow(event,clock.asState(),foil,quiet)
+        Box(Modifier.align(Alignment.Center).size(discSize).graphicsLayer {
+            val t=clock.value
+            val glide=unit((t-3.17f)/1.2f)
+            val left=(1f-glide)*(1f-glide)*(1f-1.18f*glide)
+            val place=smooth((t-4.42f)/1.25f)
+            translationX=if(t<=3.17f) 0f else -w.toPx()*(left*1.07f + if (wide) place*.248f else 0f)
+            translationY=if(wide) place*14.dp.toPx() else place*(h.toPx()*-.235f + 7.dp.toPx())
+            alpha=if(t<=3.17f) .0001f else 1f
+        }) {
+            if(!fallback) key(quiet) {
+                AndroidView(factory={ctx->Turntable(ctx,edition,quiet,{ready=true},{fallback=true;ready=true})},
+                    update={ v->
+                        v.roomOpacity=smooth((clock.value-4.57f)/1.24f)
+                        v.rotating=clock.value>=4.08f && !quiet && panel==0
+                        v.isEnabled=finished
+                    },modifier=Modifier.fillMaxSize())
+            } else {
+                Canvas(Modifier.fillMaxSize()) {
+                    for(i in 0..44) drawCircle(foil.copy(alpha=.38f+.29f*(i%3)),this.size.minDimension*(.405f-i*.0055f),
+                        style=androidx.compose.ui.graphics.drawscope.Stroke(.9.dp.toPx()))
                 }
-                if (!ready && !fallback) {
-                    Box(Modifier.matchParentSize().background(black),contentAlignment=Alignment.Center) {
-                        Canvas(Modifier.fillMaxSize(.75f)) {
-                            val r=size.minDimension*.48f
-                            for (ring in 0..16) drawCircle(foil.copy(alpha=.08f+.09f*(ring%3)),
-                                r*(1f-ring*.026f),style=androidx.compose.ui.graphics.drawscope.Stroke(.65.dp.toPx()))
-                            drawCircle(foil.copy(alpha=.46f),r*.42f,
-                                style=androidx.compose.ui.graphics.drawscope.Stroke(.75.dp.toPx()))
-                        }
-                        Icon(painterResource(R.drawable.founder_note),null,tint=foil,modifier=Modifier.size(44.dp))
-                    }
-                }
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    0f to black,.102f to Color.Transparent,.886f to Color.Transparent,1f to black)))
-                if (landscape) Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    0f to Color.Transparent,.895f to Color.Transparent,1f to black)))
+                Icon(painterResource(R.drawable.founder_note),null,modifier=Modifier.size(52.dp).align(Alignment.Center),tint=foil)
             }
-            val letter=if (landscape) Modifier.align(Alignment.CenterEnd).fillMaxWidth(.51f).fillMaxHeight().statusBarsPadding()
-                .padding(top=42.dp) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.48f)
-            Box(letter.navigationBarsPadding(),contentAlignment=Alignment.Center) {
-                Column(Modifier.widthIn(max=480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal=22.dp,vertical=10.dp).graphicsLayer {
-                        alpha=fade.value
-                        translationY=(1f-fade.value)*18.dp.toPx()
-                    },horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text(if (preview) "PREVIEW   /   2027" else "HAPPY NEW YEAR   /   2027",color=foil,
-                        fontSize=11.sp,letterSpacing=2.2.sp,fontWeight=FontWeight.SemiBold)
-                    Spacer(Modifier.height(12.dp))
+            // A fixed vignette hides the edge of the small GL viewport only after the handoff.
+            Box(Modifier.matchParentSize().graphicsLayer { alpha=smooth((clock.value-4.6f)/1.23f) }
+                .background(Brush.verticalGradient(0f to black,.092f to Color.Transparent,.905f to Color.Transparent,1f to black))
+                .background(Brush.horizontalGradient(0f to black,.076f to Color.Transparent,.925f to Color.Transparent,1f to black)))
+        }
+        if(face) {
+            val letter=if(wide) Modifier.align(Alignment.CenterEnd).fillMaxWidth(.5f).fillMaxHeight().statusBarsPadding()
+                .padding(top=46.dp) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.503f)
+            Box(letter.navigationBarsPadding().graphicsLayer {
+                alpha=smooth((clock.value-4.9f)/1.12f)
+                translationY=(1f-alpha)*22.dp.toPx()
+            },contentAlignment=Alignment.Center) {
+                Column(Modifier.widthIn(max=484.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal=21.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(if(preview) "2027    /    PREVIEW" else "2027    /    NO. "+number,color=foil,
+                        fontSize=11.sp,letterSpacing=1.55.sp,fontWeight=FontWeight.SemiBold)
+                    Spacer(Modifier.height(5.dp))
                     Text("Founder’s Edition",fontFamily=FontFamily.Serif,letterSpacing=(-1.1).sp,
-                        fontSize=if (narrow) 33.sp else 37.sp,
-                        lineHeight=41.sp,textAlign=TextAlign.Center,color=ivory)
-                    Spacer(Modifier.height(12.dp))
-                    Text(edition.message,fontSize=15.sp,lineHeight=21.sp,color=Color(0xFFCEC6B9),
-                        textAlign=TextAlign.Center,modifier=Modifier.widthIn(max=330.dp))
-                    Spacer(Modifier.height(6.dp))
-                    Text("— Prem",fontFamily=FontFamily.Serif,fontStyle=FontStyle.Italic,
-                        fontSize=17.sp,color=ivory)
-                    Spacer(Modifier.height(23.dp))
-                    val action=when {
-                        preview -> "Close preview"
-                        store.gold -> "Restore my colours"
-                        else -> "Use Champagne Gold"
-                    }
-                    Box(Modifier.fillMaxWidth().heightIn(min=53.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFFFFE5AC),foil,Color(0xFFD9AD6A))))
-                        .clickable(role=Role.Button,enabled=ready) { store.finish(!store.gold) }
-                        .padding(vertical=13.dp,horizontal=16.dp),contentAlignment=Alignment.Center) {
-                        Text(action,fontWeight=FontWeight.SemiBold,color=Color(0xFF211507),fontSize=16.sp)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(if (preview) "Preview only. No rewards unlocked." else "Saved in Settings › Appearance",
-                         color=Color(0xFFC4B7A0),fontSize=12.sp,textAlign=TextAlign.Center)
-                }
-            }
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=6.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.founder_note),null,tint=ivory,modifier=Modifier.size(27.dp))
-                Text("Podium Air",color=ivory,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.size(48.dp).clip(CircleShape).semantics { contentDescription="Close Founder’s Edition" }
-                    .clickable(role=Role.Button,onClickLabel="Close") {
-                    store.open=false
-                },contentAlignment=Alignment.Center) {
-                    Canvas(Modifier.size(36.dp).background(Color(0x851C1813),CircleShape).border(.65.dp,line,CircleShape)) {
-                        val d=size.minDimension*.162f
-                        for (dir in listOf(1f,-1f)) {
-                            drawLine(ivory,center+Offset(-d,-d*dir),center+Offset(d,d*dir),1.65.dp.toPx(),StrokeCap.Round)
+                        fontSize=if(w<360.dp || wide) 32.sp else 36.sp,lineHeight=39.sp,color=ivory,textAlign=TextAlign.Center)
+                    Spacer(Modifier.height(7.dp))
+                    Text(edition.message,color=Color(0xffd3cbc0),fontSize=14.sp,lineHeight=18.sp,
+                        textAlign=TextAlign.Center,modifier=Modifier.widthIn(max=334.dp))
+                    Text("— Prem",color=ivory,fontFamily=FontFamily.Serif,fontStyle=FontStyle.Italic,
+                        fontSize=16.sp,modifier=Modifier.padding(vertical=5.dp))
+                    if(event.music && event.tracks.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clip(RoundedCornerShape(15.dp))
+                            .clickable(enabled=finished) {panel=1}.padding(horizontal=6.dp,vertical=4.dp),
+                            verticalAlignment=Alignment.CenterVertically) {
+                            Icon(painterResource(R.drawable.founder_note),null,tint=foil,modifier=Modifier.size(23.dp))
+                            Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
+                                Text(event.album,fontSize=15.sp,color=ivory,fontWeight=FontWeight.SemiBold)
+                                Text(queue.message,fontSize=12.sp,color=Color(0xffc6bfb4),lineHeight=15.sp)
+                            }
+                            Text("›",fontSize=26.sp,color=foil)
                         }
+                    }
+                    if(event.stories) {
+                        Spacer(Modifier.height(6.dp))
+                        GoldButton("Instagram Story",foil,finished) { panel=2 }
+                    }
+                    if(!preview) {
+                        Text(if(store.gold) "Restore my colours" else "Use Champagne Gold",color=foil,
+                            fontWeight=FontWeight.Medium,fontSize=15.sp,modifier=Modifier.clip(CircleShape)
+                            .clickable(role=Role.Button,enabled=finished) { store.finish(!store.gold) }
+                            .padding(horizontal=18.dp,vertical=14.dp))
+                    } else {
+                        Text("Preview only · No rewards unlocked",color=Color(0xffbeb5a9),fontSize=12.sp,
+                            modifier=Modifier.padding(vertical=10.dp))
                     }
                 }
             }
         }
+        if(panel!=0) {
+            Column(Modifier.fillMaxSize().background(black).systemBarsPadding()
+                .padding(horizontal=22.dp).padding(top=62.dp,bottom=12.dp)) {
+                Text(if(panel==1) event.album else "Instagram Story",fontSize=32.sp,fontFamily=FontFamily.Serif,
+                    color=ivory,letterSpacing=(-.9).sp,lineHeight=36.sp)
+                Spacer(Modifier.height(14.dp))
+                if (panel==1) PlaylistPanel(event,queue,foil) { panel=0 }
+                else StoryPanel(edition,number,foil)
+            }
+        }
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=4.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            if(face) {
+                Icon(painterResource(R.drawable.founder_note),null,tint=ivory,modifier=Modifier.size(25.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("Podium Air",color=ivory,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(48.dp).clip(CircleShape).semantics {
+                contentDescription=if(panel==0) "Close Founder’s Edition" else "Back to record"
+            }.clickable(role=Role.Button,onClick=dismiss),contentAlignment=Alignment.Center) {
+                Canvas(Modifier.size(35.dp).background(Color(0x991e1913),CircleShape).border(.65.dp,line,CircleShape)) {
+                    val d=this.size.minDimension*.153f
+                    for (dir in listOf(1f,-1f)) drawLine(ivory,center+Offset(-d,-d*dir),center+Offset(d,d*dir),
+                        1.55.dp.toPx(),StrokeCap.Round)
+                }
+            }
+        }
+      }
     }
 }

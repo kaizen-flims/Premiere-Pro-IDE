@@ -30,7 +30,17 @@ internal object FounderStore {
     var open by mutableStateOf(false)
     var demo by mutableStateOf(false)
         private set
+    private var backup=Celebration()
+    var fromLogo by mutableStateOf(false)
+        private set
     private var owner:String?=null
+    private var guestId=""
+    val number:String get() {
+        if (!unlocked || demo) return "PREVIEW"
+        val seed="podium-27/"+(owner ?: guestId)+"/"+earned
+        val digits=java.util.UUID.nameUUIDFromBytes(seed.toByteArray()).mostSignificantBits.ushr(16)
+        return (digits % 1000000000000L).toString().padStart(12,'0').chunked(4).joinToString(" ")
+    }
     private lateinit var prefs:SharedPreferences
     val unlocked get() = ready && earned>0L
     val active get() = ready && edition.active(now)
@@ -43,6 +53,12 @@ internal object FounderStore {
         prefs=ctx.getSharedPreferences("podium_founder_27",Context.MODE_PRIVATE)
         if (ready && account!=owner) open=false
         owner=account
+        guestId=prefs.getString("installation",null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString("installation",it).apply()
+        }
+        backup=ctx.assets.open("founder/celebration.json").bufferedReader().use {
+            Celebration.decode(Json.parseToJsonElement(it.readText()).jsonObject, Celebration())
+        }
         val guest=prefs.getLong("edition.local",0L)
         if (account!=null && guest>0L) {
             // Bind an offline discovery once, never to a later account.
@@ -56,7 +72,7 @@ internal object FounderStore {
         hinted=prefs.getBoolean(key+".hint",false)
         gold=prefs.getBoolean(key+".gold",false)
         val raw=prefs.getString("config",null)
-        edition=raw?.let { runCatching { Edition.decode(it) }.getOrNull() } ?: Edition()
+        edition=raw?.let { runCatching { Edition.decode(it,backup) }.getOrNull() } ?: Edition(event=backup)
         now=System.currentTimeMillis()
         ready=true
     }
@@ -67,9 +83,9 @@ internal object FounderStore {
         prefs.edit().putBoolean(key+".hint",true).apply()
     }
 
-    fun show(previewOnly:Boolean=false) {
+    fun show(previewOnly:Boolean=false,logo:Boolean=false) {
         val time=System.currentTimeMillis()
-        if (!ready || owner!=DriveBackup.settings.value.account) return
+        if (open || !ready || owner!=DriveBackup.settings.value.account) return
         if (previewOnly) {
             if (!edition.canPreview(time)) return
         } else if (!unlocked) {
@@ -78,6 +94,7 @@ internal object FounderStore {
             consumeHint()
             prefs.edit().putLong(key,earned).apply()
         }
+        fromLogo=logo
         demo=previewOnly
         open=true
     }
@@ -101,8 +118,8 @@ internal object FounderStore {
     suspend fun config() {
         while (currentCoroutineContext().isActive) {
             try {
-                val raw=CloudApi.request("/rest/v1/podium_founders_27?id=eq.1&select=enabled,preview,starts_ms,ends_ms,hint,hint_seconds,message,accent,dust,reveal_ms,badge,pressing")
-                val fresh=Edition.decode(raw)
+                val raw=CloudApi.request("/rest/v1/podium_founders_27?id=eq.1&select=enabled,preview,starts_ms,ends_ms,hint,hint_seconds,message,accent,dust,reveal_ms,badge,pressing,celebration,instagram_app_id")
+                val fresh=Edition.decode(raw,backup)
                 if (raw!=prefs.getString("config",null)) prefs.edit().putString("config",raw).apply()
                 edition=fresh
                 now=System.currentTimeMillis()
@@ -141,7 +158,7 @@ internal object FounderStore {
 }
 
 @Composable
-internal fun FounderHost() {
+internal fun FounderHost(connected:Boolean, play:(List<com.music.bitchord.data.model.Song>,String)->Boolean) {
     val context=LocalContext.current.applicationContext
     val settings by DriveBackup.settings.collectAsStateWithLifecycle()
     val user=settings.account
@@ -155,7 +172,10 @@ internal fun FounderHost() {
     LaunchedEffect(context,user,local,state.ready,settings.needsSignIn) {
         if (state.ready && user!=null && !settings.needsSignIn) state.sync(context,user,local)
     }
-    if (state.open) FounderDialog(state.edition,state.demo)
+    if (state.open) {
+        val captured=remember { state.edition }
+        FounderDialog(captured,state.demo,connected,play)
+    }
 }
 
 internal object SleeveIcon {
