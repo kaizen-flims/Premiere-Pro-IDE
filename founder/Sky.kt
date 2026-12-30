@@ -141,7 +141,10 @@ private fun DrawScope.mascot(t:Float,note:Painter,ink:Color,tint:ColorFilter,sti
                     drawLine(ink,hand,tip,1.6f,StrokeCap.Round)
                     drawLine(ink,hand,hand+Offset(2.5f*side,-up*1.18f),1.5f,StrokeCap.Round)
                 }
-                with(note) { draw(Size(52f,52f),colorFilter=tint) }
+                scale(1f/density,pivot=Offset.Zero) {
+                    val side=52.dp.toPx()
+                    with(note) { draw(Size(side,side),colorFilter=tint) }
+                }
                 // The beam slopes up 19 degrees. Draw the expression in its own frame.
                 rotate(-19.1f,Offset(28.5f,14.55f)) {
                     val blink=if (still) 0f else 1f-smooth(abs(t-2.42f)/.093f)
@@ -286,24 +289,40 @@ internal fun Teaser(hint:String,ink:Color,animate:Boolean,showBurst:Boolean) {
     }
     val note=painterResource(com.music.bitchord.R.drawable.founder_note)
     val tint=remember(ink) { ColorFilter.tint(ink) }
+    // Rasterise this small animated illustration into one reusable transparent
+    // surface. Keep native-density edges while avoiding hundreds of sub-pixel
+    // gradient/path draws in the hardware renderer and the glass backdrop.
+    val pixel=androidx.compose.ui.platform.LocalDensity.current
+    val margin=with(pixel) { 52.dp.roundToPx() }
+    val tile=remember(pixel) {
+        ImageBitmap(with(pixel){144.dp.roundToPx()},margin*2,ImageBitmapConfig.Argb8888)
+    }
+    val pen=remember(tile) { androidx.compose.ui.graphics.Canvas(tile) }
+    val layer=remember { CanvasDrawScope() }
     Box(Modifier.width(216.dp).height(52.dp)) {
         Canvas(Modifier.matchParentSize().semantics {
             contentDescription="Podium Air, open Founder’s Edition"
         }) {
             val time=if (still) 1.19f else cycle.value
-            scale(density,pivot=Offset.Zero) {
-                val attention=if (still) 0f else smooth((time-.34f)/.36f)*(1f-smooth((time-1.35f)/.68f))
-                val arrow=Path().apply {
-                    moveTo(131f,32f)
-                    cubicTo(117f,6.3f,75f,-1f,47f,13f)
-                    moveTo(53f,4.8f)
-                    lineTo(46.4f,13.3f)
-                    lineTo(57f,15.1f)
+            layer.draw(pixel,layoutDirection,pen,Size(tile.width.toFloat(),tile.height.toFloat())) {
+                drawRect(Color.Transparent,blendMode=BlendMode.Clear)
+                translate(0f,margin.toFloat()) {
+                    scale(density,pivot=Offset.Zero) {
+                        val attention=if (still) 0f else smooth((time-.34f)/.36f)*(1f-smooth((time-1.35f)/.68f))
+                        val arrow=Path().apply {
+                            moveTo(131f,32f)
+                            cubicTo(117f,6.3f,75f,-1f,47f,13f)
+                            moveTo(53f,4.8f)
+                            lineTo(46.4f,13.3f)
+                            lineTo(57f,15.1f)
+                        }
+                        drawPath(arrow,ink.copy(alpha=1f-.75f*attention),style=Stroke(1.54f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+                        if (showBurst) skyshot(time,ink,still)
+                        mascot(time,note,ink,tint,still)
+                    }
                 }
-                drawPath(arrow,ink.copy(alpha=1f-.75f*attention),style=Stroke(1.54f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-                if (showBurst) skyshot(time,ink,still)
-                mascot(time,note,ink,tint,still)
             }
+            drawImage(tile,Offset(0f,-margin.toFloat()))
         }
         Text(hint,color=ink,fontFamily=FontFamily.Serif,fontStyle=FontStyle.Italic,
             fontSize=17.sp,maxLines=1,modifier=Modifier.offset(136.dp,19.dp).widthIn(max=80.dp))
