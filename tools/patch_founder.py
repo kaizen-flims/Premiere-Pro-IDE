@@ -49,7 +49,6 @@ once(activity,"com.music.bitchord.data.backup.LiveAnnouncement()",
                             songs, 0, QueueSource(label, PlaybackSourceType.BROWSE, programme.browseId),
                             boundedContext=programme.continuation != null,
                             continuationToken=programme.continuation,
-                            fullQueue=programme.continuation==null && songs.size <= ChristmasProgress.FULL_QUEUE_MAX,
                         )
                     }
                 }""")
