@@ -28,7 +28,7 @@ private fun sleeve(ctx:Context,number:String,edition:Edition):Bitmap {
     val p=Paint(Paint.ANTI_ALIAS_FLAG)
     val gold=edition.accent or 0xff000000.toInt()
     val white=0xfffff8e8.toInt()
-    p.shader=RadialGradient(540f,966f,850f,intArrayOf(0xff4a2b0c.toInt(),0xff21180d.toInt(),
+    p.shader=RadialGradient(540f,840f,710f,intArrayOf(0xff4a2b0c.toInt(),0xff21180d.toInt(),
         0xff090807.toInt(),0xff060606.toInt()),floatArrayOf(0f,.42f,.75f,1f),Shader.TileMode.CLAMP)
     c.drawRect(0f,0f,1080f,1920f,p)
     p.shader=null
@@ -47,29 +47,35 @@ private fun sleeve(ctx:Context,number:String,edition:Edition):Bitmap {
         strokeWidth=1.6f
         color=gold
     }
+    // Keep the greeting, dedication and signature clear of Instagram's controls.
+    // The rotating disc is confined to y=440..1240 in top-left coordinates.
     for (i in 0..3) {
-        paint.alpha=if (i==3) 60 else 29
-        c.drawCircle(540f,969f,470f+9f*i,paint)
+        paint.alpha=if (i==3) 65 else 30
+        c.drawCircle(540f,840f,346f+8f*i,paint)
     }
-    paint.alpha=155
-    c.drawLine(164f,309f,325f,309f,paint)
-    c.drawLine(755f,309f,916f,309f,paint)
-    label("2 0 2 7    /    V O L.  0 1",318f,27f,gold,"sans-serif-medium",.08f)
-    label("Founder’s Edition",455f,108f,white,"serif",-.042f)
-    label(if(number.isBlank()) "2027" else "Nº   "+number,1533f,32f,gold,"sans-serif-medium",.16f)
-    val word=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color=white
-        textSize=51f
-        typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-        letterSpacing=-.03f
-    }
-    val start=(1080f-word.measureText("Podium Air")-76f)/2f
+    paint.alpha=150
+    c.drawLine(124f,284f,270f,284f,paint)
+    c.drawLine(810f,284f,956f,284f,paint)
+    label("FOUNDER’S EDITION",297f,36f,gold,"sans-serif-medium",.15f)
+    label("Happy 2027!",420f,122f,white,"serif",-.034f,Typeface.BOLD)
+    if(number.isNotBlank()) label("Nº   "+number,1265f,34f,gold,"sans-serif-medium",.12f)
+    label("Thank you for being part of",1353f,56f,white,"sans-serif-medium",-.018f)
+    label("Podium Air in 2026.",1420f,56f,white,"sans-serif-medium",-.018f)
+    label("Here’s to many more years together.",1492f,47f,white,"serif",-.012f,Typeface.ITALIC)
+    label("~ PREMM",1592f,64f,gold,"serif",.028f,Typeface.ITALIC)
+    val credit="Founder of Podium Air"
+    p.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+    p.textSize=39f
+    p.letterSpacing=.015f
+    p.color=white
+    val left=(WIDTH-p.measureText(credit)-49f)/2f
     ctx.getDrawable(R.drawable.founder_note)?.apply {
         setTint(white)
-        setBounds(start.toInt(),1601,start.toInt()+59,1660)
+        setBounds(left.toInt(),1615,left.toInt()+37,1652)
         draw(c)
     }
-    c.drawText("Podium Air",start+76f,1649f,word)
+    p.textAlign=Paint.Align.LEFT
+    c.drawText(credit,left+49f,1648f,p)
     return b
 }
 
@@ -139,7 +145,7 @@ private class Studio(context:Context,number:String,edition:Edition,window:Surfac
         glViewport(0,0,WIDTH,HEIGHT)
         glUseProgram(program)
         glDrawArrays(GL_TRIANGLE_STRIP,0,4)
-        glViewport(0,411,1080,1080)
+        glViewport(140,680,800,800)
         disc.story(edition,index.toFloat()/FRAMES)
     }
     fun present(index:Int) {
