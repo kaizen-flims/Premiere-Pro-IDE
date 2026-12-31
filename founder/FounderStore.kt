@@ -42,7 +42,7 @@ internal object FounderStore {
     private var owner:String?=null
     private var serial by mutableStateOf("")
     val number:String get() {
-        if (!unlocked || demo) return "PREVIEW"
+        if (!unlocked || demo) return ""
         return serial.chunked(4).joinToString(" ")
     }
     private fun newNumber():String =
@@ -57,6 +57,8 @@ internal object FounderStore {
     val unlocked get() = ready && earned>0L
     val active get() = ready && edition.active(now)
     val preview get() = ready && !unlocked && edition.canPreview(now)
+    val showPreviewLabel get() = ready && edition.event.labelWindow
+        ?.visible(com.music.bitchord.BuildConfig.VERSION_CODE,now)==true
     val accent get() = if (unlocked && gold) edition.accent else null
     val showBadge get() = if (unlocked) edition.badge else null
     private val key get() = "edition." + (owner?.let { "user."+it } ?: "local")
@@ -126,7 +128,16 @@ internal object FounderStore {
     suspend fun clock() {
         while (currentCoroutineContext().isActive) {
             now=System.currentTimeMillis()
-            val edge=if (now<edition.start) edition.start else edition.end
+            if (open && demo && !edition.canPreview(now)) open=false
+            val eventEdge=if (now<edition.start) edition.start else edition.end
+            val window=edition.event.labelWindow
+            val labelEdge=when {
+                window==null -> Long.MAX_VALUE
+                now<window.start -> window.start
+                now<window.end -> window.end
+                else -> Long.MAX_VALUE
+            }
+            val edge=minOf(eventEdge,labelEdge)
             delay(if (now>=edge) 60_000L else (edge-now).coerceIn(250L,60_000L))
         }
     }
@@ -139,7 +150,7 @@ internal object FounderStore {
                 if (raw!=prefs.getString("config",null)) prefs.edit().putString("config",raw).apply()
                 edition=fresh
                 now=System.currentTimeMillis()
-                if (!fresh.enabled && !unlocked) open=false
+                if ((!fresh.enabled && !unlocked) || (demo && !fresh.canPreview(now))) open=false
             } catch (e:CancellationException) { throw e }
             catch (_:Exception) { /* Keep the last valid campaign on a bad connection. */ }
             delay(120000L)
@@ -198,8 +209,10 @@ internal fun FounderHost(home:Boolean,connected:Boolean,play:(FounderSet)->Unit)
     val state=FounderStore
     LaunchedEffect(context,user) {
         state.bind(context,user)
-        launch { state.clock() }
         state.config()
+    }
+    LaunchedEffect(state.ready,state.edition) {
+        if (state.ready) state.clock()
     }
     val local=state.earned
     LaunchedEffect(context,user,local,state.ready,settings.needsSignIn) {

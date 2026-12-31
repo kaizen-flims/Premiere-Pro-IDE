@@ -63,7 +63,7 @@ once(settings,anchor,anchor+"""
                         icon = SfIcons.AutoAwesome,
                         title = "Founder’s Edition ’27",
                         subtitle = when {
-                            club.preview -> "Preview the gold record"
+                            club.preview -> "Open the gold record"
                             club.gold -> "Champagne Gold · Open your record"
                             else -> "Open your record and choose your colours"
                         },

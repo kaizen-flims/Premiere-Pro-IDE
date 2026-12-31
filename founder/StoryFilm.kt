@@ -56,7 +56,7 @@ private fun sleeve(ctx:Context,number:String,edition:Edition):Bitmap {
     c.drawLine(755f,309f,916f,309f,paint)
     label("2 0 2 7    /    V O L.  0 1",318f,27f,gold,"sans-serif-medium",.08f)
     label("Founder’s Edition",455f,108f,white,"serif",-.042f)
-    label(if(number=="PREVIEW") "PREVIEW   /   2027" else "Nº   "+number,1533f,32f,gold,"sans-serif-medium",.16f)
+    label(if(number.isBlank()) "2027" else "Nº   "+number,1533f,32f,gold,"sans-serif-medium",.16f)
     val word=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color=white
         textSize=51f

@@ -74,6 +74,9 @@ internal fun HomeMark(homeVisible:Boolean) {
 
 @Composable
 internal fun FounderBadge() {
+    if (FounderStore.showPreviewLabel) {
+        Text("Preview",modifier=Modifier.padding(vertical=5.dp),fontSize=12.sp)
+    }
     val badge=FounderStore.showBadge ?: return
     val accent=FounderStore.edition.foil()
     Text(badge,modifier=Modifier.padding(top=5.dp).background(Color(0xFF241C12),CircleShape)
@@ -197,7 +200,11 @@ internal fun FounderDialog(edition:Edition,preview:Boolean) {
             },contentAlignment=Alignment.Center) {
                 Column(Modifier.widthIn(max=484.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(horizontal=21.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text(if(preview) "2027    /    PREVIEW" else "2027    /    NO. "+number,color=foil,
+                    Text(when {
+                        !preview -> "2027    /    NO. "+number
+                        store.showPreviewLabel -> "2027    /    PREVIEW"
+                        else -> "2027"
+                    },color=foil,
                         fontSize=11.sp,letterSpacing=1.55.sp,fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.height(5.dp))
                     Text("Founder’s Edition",fontFamily=FontFamily.Serif,letterSpacing=(-1.1).sp,
@@ -216,9 +223,6 @@ internal fun FounderDialog(edition:Edition,preview:Boolean) {
                             fontWeight=FontWeight.Medium,fontSize=15.sp,modifier=Modifier.clip(CircleShape)
                             .clickable(role=Role.Button,enabled=finished) { store.finish(!store.gold) }
                             .padding(horizontal=18.dp,vertical=14.dp))
-                    } else {
-                        Text("Preview only · No rewards unlocked",color=Color(0xffbeb5a9),fontSize=12.sp,
-                            modifier=Modifier.padding(vertical=10.dp))
                     }
                 }
             }
@@ -229,7 +233,7 @@ internal fun FounderDialog(edition:Edition,preview:Boolean) {
                 Text("Instagram Story",fontSize=32.sp,fontFamily=FontFamily.Serif,
                     color=ivory,letterSpacing=(-.9).sp,lineHeight=36.sp)
                 Spacer(Modifier.height(14.dp))
-                StoryPanel(edition,number,foil)
+                key(number) { StoryPanel(edition,number,foil) }
             }
         }
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=4.dp),

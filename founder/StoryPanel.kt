@@ -1,15 +1,10 @@
 package com.music.bitchord.founder
 
 import android.content.ClipData
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.os.Build
-import android.provider.MediaStore
 import android.util.Log
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,43 +25,40 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.core.content.FileProvider
+import com.music.bitchord.ui.player.shareVideoIntent
+import com.music.bitchord.ui.replay.sendIntent
 import java.io.File
 import kotlinx.coroutines.*
 
 private const val IG="com.instagram.android"
-private fun mime(video:Boolean)=if(video)"video/mp4" else "image/png"
-private fun instagram(ctx:Context,file:File,video:Boolean,appId:String):Intent {
+// Both exports already live under the lyrics FileProvider's shared cache root.
+private fun shareStory(ctx:Context,file:File,video:Boolean,appId:String?):Boolean {
     val uri=FileProvider.getUriForFile(ctx,ctx.packageName+".fileprovider",file)
-    return Intent("com.instagram.share.ADD_TO_STORY").apply {
-        setPackage(IG)
-        setDataAndType(uri,mime(video))
-        putExtra("source_application",appId)
-        clipData=ClipData.newUri(ctx.contentResolver,"Podium Air",uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-}
+    val send=if(video) checkNotNull(shareVideoIntent(ctx,file)) else sendIntent(uri)
+    send.clipData=ClipData.newRawUri("Podium Air",uri)
 
-@androidx.annotation.RequiresApi(29)
-private suspend fun saveStory(ctx:Context,file:File,video:Boolean)=withContext(Dispatchers.IO) {
-    val resolver=ctx.contentResolver
-    val collection=if(video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-    val values=ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME,file.name)
-        put(MediaStore.MediaColumns.MIME_TYPE,mime(video))
-        put(MediaStore.MediaColumns.RELATIVE_PATH,(if(video)"Movies" else "Pictures")+"/Podium Air")
-        put(MediaStore.MediaColumns.IS_PENDING,1)
+    fun launch(intent:Intent):Boolean = try {
+        ctx.startActivity(intent)
+        true
+    } catch (_:android.content.ActivityNotFoundException) {
+        false
+    } catch (_:SecurityException) {
+        false
     }
-    val uri=checkNotNull(resolver.insert(collection,values))
-    try {
-        checkNotNull(resolver.openOutputStream(uri)).use { dest->file.inputStream().use { it.copyTo(dest) } }
-        values.clear()
-        values.put(MediaStore.MediaColumns.IS_PENDING,0)
-        ensureActive()
-        check(resolver.update(uri,values,null,null)==1)
-    } catch(e:Throwable) {
-        resolver.delete(uri,null,null)
-        throw e
-    }
+
+    // Only use Meta's dedicated route when the campaign has a registered app ID.
+    if(appId!=null && launch(Intent("com.instagram.share.ADD_TO_STORY").apply {
+        setPackage(IG)
+        setDataAndType(uri,send.type)
+        putExtra("source_application",appId)
+        clipData=send.clipData
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    })) return true
+
+    // Let Instagram resolve its supported share destinations. Keep the untargeted
+    // original for the system chooser if Instagram is missing or disabled.
+    return launch(Intent(send).setPackage(IG)) ||
+        launch(Intent.createChooser(send,"Share Story"))
 }
 
 @Composable
@@ -80,30 +72,11 @@ internal fun ColumnScope.StoryPanel(edition:Edition,number:String,foil:Color) {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
     var percent by remember { mutableIntStateOf(0) }
-    var legacyFile by remember { mutableStateOf<File?>(null) }
     var retry by remember { mutableIntStateOf(0) }
-    var manual by remember { mutableStateOf(false) }
-    val id=FounderStore.edition.event.appId
-    val installed=remember { runCatching { ctx.packageManager.getApplicationInfo(IG,0) }.isSuccess }
-    val direct=id!=null && installed && !manual
-    val done="Saved. Choose it from your gallery in Instagram Stories."
     fun report(e:Exception) {
         if(e is CancellationException) throw e
         Log.w("PodiumPress","Story export failed",e)
         message="Couldn’t prepare this Story. Check storage and try again."
-    }
-    val create=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { outcome->
-        val file=legacyFile
-        val uri=outcome.data?.data
-        if(uri!=null && file!=null) scope.launch {
-            busy=true
-            try {
-                withContext(Dispatchers.IO) {
-                    checkNotNull(app.contentResolver.openOutputStream(uri)).use { dst->file.inputStream().use { it.copyTo(dst) } }
-                }
-                message=done
-            } catch(e:Exception){report(e)}finally{busy=false}
-        }
     }
     LaunchedEffect(retry,number) {
         busy=true
@@ -125,26 +98,16 @@ internal fun ColumnScope.StoryPanel(edition:Edition,number:String,foil:Color) {
             try {
                 val file=if(!video) checkNotNull(still)
                     else (clip ?: renderStory(app,number,edition,true) { percent=it }.also { clip=it })
-                if(direct) {
-                    try { ctx.startActivity(instagram(ctx,file,video,id)) }
-                    catch (e:Exception) { manual=true; message="Instagram didn’t open. Save the Story and choose it in Instagram." }
-                } else if(Build.VERSION.SDK_INT>=29) {
-                    saveStory(app,file,video)
-                    message=done
-                } else {
-                    legacyFile=file
-                    create.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type=mime(video)
-                        putExtra(Intent.EXTRA_TITLE,file.name)
-                    })
+                ensureActive()
+                if(!shareStory(ctx,file,video,FounderStore.edition.event.appId)) {
+                    message="Couldn’t open a sharing app. Check Instagram and try again."
                 }
             } catch(e:Exception){ report(e) }finally{busy=false}
         }
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
         val photo=thumbnail
-        if(photo!=null) Image(photo.asImageBitmap(),"Founder’s Edition Story preview",
+        if(photo!=null) Image(photo.asImageBitmap(),"Founder’s Edition Story",
             modifier=Modifier.fillMaxHeight().aspectRatio(9f/16f).clip(RoundedCornerShape(14.dp)))
         else if(busy) Text("Preparing the gold record…",color=foil,fontSize=14.sp)
     }
@@ -153,17 +116,16 @@ internal fun ColumnScope.StoryPanel(edition:Edition,number:String,foil:Color) {
         val info=when {
             busy && still!=null -> "Rendering video · "+percent+"%"
             message!=null -> message.orEmpty()
-            direct -> "Open in Instagram Stories to review before posting."
-            else -> "Save to your gallery, then add it to your Instagram Story."
+            else -> "Choose Stories in Instagram to review before posting."
         }
         Text(info,color=Color(0xffd5cec0),textAlign=TextAlign.Center,fontSize=14.sp,lineHeight=18.sp)
         Spacer(Modifier.height(12.dp))
         if(still!=null) {
-            GoldButton(if(direct)"Share image to Story" else "Save image",foil,!busy) { prepare(false) }
+            GoldButton("Share image to Story",foil,!busy) { prepare(false) }
             Box(Modifier.padding(top=6.dp).fillMaxWidth().heightIn(min=50.dp).clip(CircleShape)
                 .background(Color(0xff201d18)).clickable(role=Role.Button,enabled=!busy) {prepare(true)},
                 contentAlignment=Alignment.Center) {
-                Text(if(direct)"Share 10s video to Story" else "Save 10s video",color=foil,fontSize=16.sp)
+                Text("Share 10s video to Story",color=foil,fontSize=16.sp)
             }
         } else if(!busy) GoldButton("Retry",foil) {retry++}
     }
